@@ -2022,6 +2022,13 @@ static int ai_euro_land_explore_scan_target(
   if (s.cid < 0) {
     return 0; /* not on a mapped landmass (e.g. still in Europe) */
   }
+  /* MOD_AI_IMPROVEMENTS #1953 (not DOS): with the colony pool full every
+   * found is refused, and the founder would retry its tile every turn
+   * (discard-start t250+: three Spanish colonists, 114 refusals); no site
+   * sends it to the labor arm, which joins it to a colony. */
+  if (ai_euro_improved(ctx, nation_id) && ctx->colonies && ctx->colonies->colony_count >= colonies_cap()) {
+    return 0;
+  }
   int tier = 3;
   const int tally_a = (ctx->col1_ok && ctx->col1 && s.cid < 16)
                         ? (int)ctx->col1->post_map.continent_tally_a[s.cid]
