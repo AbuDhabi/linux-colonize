@@ -1933,7 +1933,12 @@ static void ai_euro_improved_artillery_buy(Ai5d04HireTail* t) {
  * nation below its standing army (ai_euro_improved_army_target) buys one
  * Dragoon a turn from its recruit pool at the AI recruit price plus the
  * dock price of 50 muskets and 50 horses, when the purse holds that past
- * the hull reserve. Experts in the pool are left for the colonies. */
+ * the hull reserve. A Veteran Soldier is taken first, then a non-expert,
+ * then a Seasoned Scout (hired mounted, so no horses are bought);
+ * experts are left for the colonies unless every slot holds one, when the
+ * cheapest to train on the dock goes (#1943: a pool of three experts
+ * otherwise blocks the buy for good, which #1942's kinder Viceroy pool made
+ * common). */
 static void ai_euro_improved_army_buy(Ai5d04HireTail* t) {
   ColonizeTurnContext* ctx = t->ctx;
   const int nation_id = t->nation_id;
@@ -1942,13 +1947,33 @@ static void ai_euro_improved_army_buy(Ai5d04HireTail* t) {
     return;
   }
   int slot = -1;
+  int slot_rank = 0;
   for (int j = 0; j < 3; ++j) {
     const int prof = nat->recruit[j];
-    if (prof == UNITS_JOB_SOLDIER || (slot < 0 && ai_euro_5d04_cb_profession_gate(prof) == 0)) {
+    const int rank = prof == UNITS_JOB_SOLDIER ? 3
+                     : ai_euro_5d04_cb_profession_gate(prof) == 0 ? 2
+                     : prof == UNITS_JOB_SCOUT ? 1 : 0;
+    if (rank > slot_rank) {
       slot = j;
+      slot_rank = rank;
     }
   }
-  const int horse_cost = ai_euro_5d04_cb_price(COLONIZE_CARGO_HORSES) * UNITS_EQUIP_HORSES;
+  if (slot < 0) {
+    long cheapest = LONG_MAX;
+    slot = 0;
+    for (int j = 0; j < 3; ++j) {
+      /* @JOB column 4 = dock training price; -1 (untrainable) sorts last */
+      const char* s = reports_names_field("JOB", nat->recruit[j], 3);
+      const long p = s ? strtol(s, NULL, 10) : -1;
+      if (p > 0 && p < cheapest) {
+        cheapest = p;
+        slot = j;
+      }
+    }
+  }
+  /* a Seasoned Scout is hired mounted (0718 type 5): no horses to buy */
+  const bool scout = nat->recruit[slot] == UNITS_JOB_SCOUT;
+  const int horse_cost = scout ? 0 : ai_euro_5d04_cb_price(COLONIZE_CARGO_HORSES) * UNITS_EQUIP_HORSES;
   const long price = (long)ai_euro_5d04_soldier_price(nat, t->difficulty, t->turn) + horse_cost;
   if (slot < 0 || ai_euro_gold_free(ctx, nation_id) < price + t->fleet_reserve) {
     return;
@@ -1965,7 +1990,9 @@ static void ai_euro_improved_army_buy(Ai5d04HireTail* t) {
   } else {
     nat->musket_bank_lots--;
   }
-  ai_euro_5d04_cb_set_pool_counter(COLONIZE_CARGO_HORSES, UNITS_EQUIP_HORSES);
+  if (!scout) {
+    ai_euro_5d04_cb_set_pool_counter(COLONIZE_CARGO_HORSES, UNITS_EQUIP_HORSES);
+  }
   (void)ai_euro_5d04_refill_pool_slot(slot);
   ai_euro_5d04_cb_sync_gold();
 }

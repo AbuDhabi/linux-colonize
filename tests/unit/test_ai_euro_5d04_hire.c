@@ -40,8 +40,10 @@
 #include "core/ai_popup.h"
 #include "core/col1_save.h"
 #include "core/colony.h"
+#include "core/colony_production.h"
 #include "core/dos_buggy.h"
 #include "core/dos_rng.h"
+#include "core/europe.h"
 #include "core/mods.h"
 #include "core/map.h"
 #include "core/turn.h"
@@ -316,10 +318,6 @@ static int departing_ship_cargo_case(bool improved) {
   if (improved) {
     f.col1.player[nation].control = 1;
     mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
-    /* an all-expert recruit pool: no #1931 Dragoon buy for the empty army */
-    for (int j = 0; j < 3; ++j) {
-      f.col1.nation[nation].recruit[j] = 0;
-    }
   }
   fixture_water_ring(&f, fixture_ore_colony(&f, nation, 3));
   f.col1.nation[nation].trade.euro_price[COLONIZE_CARGO_ORE] = 2; /* price 2 (burden 0 headless) */
@@ -327,6 +325,10 @@ static int departing_ship_cargo_case(bool improved) {
   if (sid < 0) {
     fixture_free(&f);
     return fail("spawn europe ship");
+  }
+  if (improved) {
+    /* too little gold for the #1931 Dragoon buy (140 here) for the empty army */
+    f.col1.nation[nation].gold = 100;
   }
   const uint32_t gold_before = f.col1.nation[nation].gold;
 
@@ -1437,12 +1439,116 @@ static int wanting_count_restarts_each_ai_turn(void) {
   return 0;
 }
 
+/*
+ * #1942 (MOD_AI_IMPROVEMENTS, not DOS): an improved AI nation's pool tier roll
+ * uses the mirrored difficulty (4 - level); DOS 46d4 gives every AI difficulty
+ * 1. At Viceroy the improved AI rolls exactly the human's Discoverer sequence.
+ */
+static void roll_pool_seq(ColonizeCol1Save* col1, int control, int seq[64]) {
+  col1->player[1].control = (uint8_t)control;
+  col1->nation[1].recruit_lfsr = 7;
+  col1->nation[1].recruit_salt = 3;
+  memset(col1->nation[1].recruit, UNITS_JOB_NONE, sizeof(col1->nation[1].recruit));
+  ColonizeDosRng rng;
+  dos_rng_seed(&rng, 1942);
+  for (int i = 0; i < 64; ++i) {
+    seq[i] = europe_nation_refill_pool_slot(col1, 1, i % 3, false, &rng);
+  }
+}
+
+static int improved_pool_rolls_real_difficulty(void) {
+  static ColonizeCol1Save col1;
+  memset(&col1, 0, sizeof(col1));
+  col1.head.difficulty = 0;
+  int human[64], ai[64];
+  roll_pool_seq(&col1, 0, human); /* human at Discoverer */
+  col1.head.difficulty = 4;
+  mods_campaign_set(0);
+  roll_pool_seq(&col1, 1, ai);
+  const bool dos_same = memcmp(human, ai, sizeof(human)) == 0;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  roll_pool_seq(&col1, 1, ai);
+  mods_campaign_set(0);
+  if (dos_same) {
+    return fail("mod off: AI rolled the human's Discoverer sequence");
+  }
+  if (memcmp(human, ai, sizeof(human)) != 0) {
+    return fail("improved AI at Viceroy did not roll the Discoverer odds");
+  }
+  return 0;
+}
+
+/* #1943: the #1931 Dragoon buy takes a non-expert before a Seasoned Scout
+ * (already mounted) and a Scout before other experts; with three trainable
+ * experts, the cheapest to train (Fur Trader 950 before Farmer 1100,
+ * Statesman 1900). */
+static int dragoon_buy_case(int r0, int r1, int r2, int want) {
+  const int nation = 1;
+  Fixture f;
+  if (fixture_init(&f, nation, 5, 100) != 0) {
+    return 1;
+  }
+  f.col1.player[nation].control = 1;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  /* the shared fixture has no Scouts row for a Seasoned Scout recruit */
+  snprintf(f.units.types[5].name, sizeof(f.units.types[5].name), "Scout");
+  f.units.types[5].movement = 4;
+  f.units.types[5].domain = COLONIZE_UNIT_DOMAIN_LAND;
+  f.units.types[5].space = 1;
+  f.units.type_count = 6;
+  f.col1.nation[nation].recruit[0] = (uint8_t)r0;
+  f.col1.nation[nation].recruit[1] = (uint8_t)r1;
+  f.col1.nation[nation].recruit[2] = (uint8_t)r2;
+  fixture_water_ring(&f, fixture_ore_colony(&f, nation, 3));
+  if (spawn_europe_ship(&f, nation) < 0) {
+    mods_campaign_set(0);
+    fixture_free(&f);
+    return fail("spawn europe ship");
+  }
+  ai_euro_dispatcher_turn(&f.ctx, nation);
+  mods_campaign_set(0);
+  int fur = 0, other = 0;
+  for (int i = 0; i < units_slot_end(&f.units); ++i) {
+    const ColonizeUnit* u = &f.units.units[i];
+    /* the bought recruit, already aboard the departing hull */
+    if (u->active && u->nation_id == nation &&
+        units_type(&f.units, u->type_index)->domain == COLONIZE_UNIT_DOMAIN_LAND) {
+      if (u->profession == want) {
+        fur++;
+      } else {
+        other++;
+      }
+    }
+  }
+  fixture_free(&f);
+  if (fur != 1 || other != 0) {
+    fprintf(stderr, "recruits: wanted job %d: %d, other %d\n", want, fur, other);
+    return fail("Dragoon buy took the wrong pool slot");
+  }
+  return 0;
+}
+
+static int improved_dragoon_buy_takes_cheapest_expert(void) {
+  if (dragoon_buy_case(COLONIZE_PROF_STATESMAN, COLONIZE_PROF_FUR_TRADER, COLONIZE_PROF_FARMER,
+                       COLONIZE_PROF_FUR_TRADER) != 0) {
+    return 1;
+  }
+  if (dragoon_buy_case(UNITS_JOB_SCOUT, COLONIZE_PROF_CRIMINAL, COLONIZE_PROF_FARMER,
+                       COLONIZE_PROF_CRIMINAL) != 0) {
+    return 1;
+  }
+  return dragoon_buy_case(COLONIZE_PROF_FUR_TRADER, COLONIZE_PROF_FARMER, UNITS_JOB_SCOUT,
+                          UNITS_JOB_SCOUT);
+}
+
 static const TestCase k_cases[] = {
     {"wanting_count_restarts_each_ai_turn", wanting_count_restarts_each_ai_turn},
     {"departing_ship_buys_wanted_cargo", departing_ship_buys_wanted_cargo},
     {"departing_improved_ship_skips_new_world_cargo", departing_improved_ship_skips_new_world_cargo},
     {"departing_improved_ship_buys_defender_muskets", departing_improved_ship_buys_defender_muskets},
     {"afloat_cargo_cancels_colony_demand", afloat_cargo_cancels_colony_demand},
+    {"improved_pool_rolls_real_difficulty", improved_pool_rolls_real_difficulty},
+    {"improved_dragoon_buy_takes_cheapest_expert", improved_dragoon_buy_takes_cheapest_expert},
     {"sold_amount_seeds_departure_gold_gate", sold_amount_seeds_departure_gold_gate},
     {"stale_scratch_carries_across_hulls", stale_scratch_carries_across_hulls},
     {"dock_boarding_takes_latest_arrivals_in_arrival_order",

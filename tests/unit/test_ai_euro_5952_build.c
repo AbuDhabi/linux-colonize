@@ -1999,6 +1999,50 @@ static int case_improved_stockade_keeps_three(void) {
   return improved_stockade_ejects(4) == 1 ? 0 : fail("improved, Stockade, pop 4: no colonist armed");
 }
 
+/* MOD_AI_IMPROVEMENTS #1943: an expert Dragoon on the colony tile swaps
+ * skills with the Criminal (before the Free Colonist); the population stays;
+ * a Veteran Dragoon and a mod-off nation keep theirs. */
+static int case_improved_swap_expert_soldier(void) {
+  Fx f;
+  if (fx_build(&f, 3) != 0) {
+    return 1;
+  }
+  fx_wake_colonists(&f, 3);
+  f.col->colonists[1].profession = COLONIZE_PROF_CRIMINAL;
+  f.col->colonists[2].profession = COLONIZE_PROF_CONVERT;
+  const int uid = units_spawn(&f.units, units_find_type(&f.units, "Dragoons"), f.col->x, f.col->y);
+  ColonizeUnit* u = units_get(&f.units, uid);
+  int rc = u ? 0 : fail("fixture: no Dragoons type");
+  if (rc == 0) {
+    units_set_nation(u, NATION);
+    u->profession = COLONIZE_PROF_FUR_TRADER;
+    mods_campaign_set(0);
+    ai_euro_improved_swap_expert_soldiers(&f.ctx, NATION, f.col);
+    if (u->profession != COLONIZE_PROF_FUR_TRADER) {
+      rc = fail("mod off: the expert Dragoon swapped");
+    }
+  }
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  if (rc == 0) {
+    ai_euro_improved_swap_expert_soldiers(&f.ctx, NATION, f.col);
+    if (u->profession != COLONIZE_PROF_CRIMINAL ||
+        f.col->colonists[1].profession != COLONIZE_PROF_FUR_TRADER ||
+        f.col->colonists[0].profession != COLONIZE_PROF_FREE_COLONIST || f.col->colonist_count != 3) {
+      rc = fail("expert Dragoon did not swap with the Criminal");
+    }
+  }
+  if (rc == 0) {
+    u->profession = UNITS_JOB_DRAGOON;
+    ai_euro_improved_swap_expert_soldiers(&f.ctx, NATION, f.col);
+    if (u->profession != UNITS_JOB_DRAGOON) {
+      rc = fail("Veteran Dragoon swapped");
+    }
+  }
+  mods_campaign_set(0);
+  fx_done(&f);
+  return rc;
+}
+
 /* MOD_AI_IMPROVEMENTS #1939: an expert Colonist is sent where his skill is
  * wanted. A Master Fur Trader goes to the colony with an unskilled fur
  * trader, none once that one is an expert; a Fisherman goes without Docks
@@ -2401,6 +2445,7 @@ static const TestCase k_cases[] = {
   {"case_tb23_fixed_strip_tests_picked_colonist", case_tb23_fixed_strip_tests_picked_colonist},
   {"case_population_floor_mod_ai_equip", case_population_floor_mod_ai_equip},
   {"case_improved_stockade_keeps_three", case_improved_stockade_keeps_three},
+  {"case_improved_swap_expert_soldier", case_improved_swap_expert_soldier},
   {"case_improved_expert_target", case_improved_expert_target},
   {"case_improved_absorb_skips_expert_for_elsewhere", case_improved_absorb_skips_expert_for_elsewhere},
   {"case_tb19_fixed_expert_price_is_trained_job", case_tb19_fixed_expert_price_is_trained_job},

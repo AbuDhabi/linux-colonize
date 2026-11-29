@@ -1766,6 +1766,7 @@ COLONIZE_INTERNAL void ai_euro_5952_absorb_equip(
 
   ai_euro_5952_equip_arm(ctx, nation_id, c, stance);
   ai_euro_improved_mount_soldier(ctx, nation_id, c);
+  ai_euro_improved_swap_expert_soldiers(ctx, nation_id, c);
   /* raw 94353-94354: FUN_1000_8ebc(0x181f) = the 09c0 stack census (NOT a
    * ledger refresh), then DOS's five FUN_5952_0306 build-preference calls. `local_16` (tools_latch) is
    * the fourth one's own input, which is why the block is hosted here, in
@@ -1814,6 +1815,49 @@ static void ai_euro_improved_mount_soldier(ColonizeTurnContext* ctx, int nation_
     u->moves = 0;
     c->stock[COLONIZE_CARGO_HORSES] -= UNITS_EQUIP_HORSES;
     return;
+  }
+}
+
+/* MOD_AI_IMPROVEMENTS #1943 (not DOS): a Soldier or Dragoon on an improved
+ * colony's tile who is an expert (not a Veteran) trades places with a
+ * colonist with no skill (Criminal first, then Servant, then Free Colonist;
+ * never a Convert, who cannot bear arms): the expert takes the colonist's
+ * seat and the colonist the arms. A human does the same by hand, so the
+ * population never changes and no eject or join hook (La Salle, the #1938
+ * floor) runs. */
+COLONIZE_INTERNAL void ai_euro_improved_swap_expert_soldiers(
+  ColonizeTurnContext* ctx, int nation_id, ColonizeColony* c
+) {
+  if (!ai_euro_improved(ctx, nation_id) || !ctx->units) {
+    return;
+  }
+  int slot = 0;
+  for (ColonizeUnit* u; (u = units_next_on_tile(ctx->units, c->x, c->y, &slot)) != NULL;) {
+    const ColonizeUnitKind kind = units_type_kind(units_type(ctx->units, u->type_index));
+    if (u->nation_id != nation_id || (kind != UNITS_KIND_SOLDIER && kind != UNITS_KIND_DRAGOON) ||
+        !ai_euro_5952_job_is_expert(u->profession) || u->profession == UNITS_JOB_SOLDIER ||
+        u->profession == UNITS_JOB_DRAGOON) {
+      continue;
+    }
+    int pick = -1;
+    int pick_rank = 0;
+    for (int s = 0; s < c->colonist_count && s < COLONIZE_COLONY_POP_MAX; ++s) {
+      const int p = c->colonists[s].active ? c->colonists[s].profession : -1;
+      const int rank = p == COLONIZE_PROF_CRIMINAL ? 3
+                       : p == COLONIZE_PROF_INDENTURED ? 2
+                       : (p == COLONIZE_PROF_FREE_COLONIST || p == UNITS_JOB_COLONIST) ? 1 : 0;
+      if (rank > pick_rank) {
+        pick = s;
+        pick_rank = rank;
+      }
+    }
+    if (pick < 0) {
+      return;
+    }
+    const int skill = u->profession;
+    u->profession = c->colonists[pick].profession;
+    c->colonists[pick].profession = skill;
+    c->colonists[pick].turns_in_job = 0;
   }
 }
 

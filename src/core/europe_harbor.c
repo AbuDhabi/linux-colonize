@@ -1814,8 +1814,16 @@ static void europe_pool_view_from_nation(
     v->filled[i] = nat->recruit[i] != UNITS_JOB_NONE;
   }
   /* 46d4 64627-64633: DS:0x53a6 only when the bound nation is the human's;
-   * every AI nation substitutes 1. */
-  v->difficulty = (col1->player[nation_id].control == 0) ? (int)col1->head.difficulty : 1;
+   * every AI nation substitutes 1. MOD_AI_IMPROVEMENTS #1942 (not DOS): an
+   * improved nation rolls at the mirrored difficulty (4 - level), so Viceroy
+   * gives the AI the human's Discoverer odds and Discoverer the Viceroy ones. */
+  if (col1->player[nation_id].control == 0) {
+    v->difficulty = (int)col1->head.difficulty;
+  } else if (ai_euro_improved_nation(col1, -1, nation_id)) {
+    v->difficulty = 4 - (int)col1->head.difficulty;
+  } else {
+    v->difficulty = 1;
+  }
   v->brewster = founding_fathers_nation_has(col1, nation_id, FF_WILLIAM_BREWSTER);
 }
 

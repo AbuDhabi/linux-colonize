@@ -160,6 +160,11 @@ int ai_euro_is_artillery_kind(ColonizeUnitKind kind);
 int ai_euro_is_treasure_kind(ColonizeUnitKind kind);
 
 bool ai_euro_5952_job_is_expert(int job);
+/* MOD_AI_IMPROVEMENTS #1943 (ai_euro_goals.c): an expert Soldier or Dragoon on
+ * the colony tile swaps skills with the colony's least skilled colonist. */
+COLONIZE_INTERNAL void ai_euro_improved_swap_expert_soldiers(
+  ColonizeTurnContext* ctx, int nation_id, ColonizeColony* c
+);
 /* local_80/local_1e/local_7e placement-section gate (raw 94570-94584,
  * port_bugs.md #1028): local_7e is the return value; out_under_populated and
  * out_horses_have_room hand back the two sub-gates the food pass and pass-2 loops
