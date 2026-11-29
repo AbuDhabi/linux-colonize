@@ -156,6 +156,12 @@ typedef struct TurnProduceCtx {
   int spoil_e4[COLONIZE_CARGO_COUNT]; /* aiStack_e4: Phase B share of the overflow */
   /* birth (Phase I) */
   int birth_food_debit;
+  /* MOD_AI_IMPROVEMENTS #1958: this tick's skilled graduates (slot, skill),
+   * placed by ai_euro_improved_place_graduates after the colony's tick. */
+  int grad_slot[3];
+  int grad_prof[3];
+  int n_grad;
+  int grad_count; /* colonist_count when they graduated */
 } TurnProduceCtx;
 void turn_produce_one_colony(
   ColonizeColonyPool* pool,

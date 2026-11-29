@@ -407,8 +407,10 @@ static int case_teacher_dearest(void) {
     const int soldier = order ? 1 : 2;
     c->colonists[3 - soldier].profession = COLONIZE_PROF_GUNSMITH;
     c->colonists[soldier].profession = UNITS_JOB_SOLDIER;
-    /* An indoor expert: a field expert would teach for his future surplus. */
-    c->colonists[3].profession = COLONIZE_PROF_CARPENTER;
+    /* A fourth Elder Statesman: the Town Hall is full of them, so his
+     * graduates are worth nothing here (#1958); a field or Carpenter
+     * expert would teach for his graduates' future surplus. */
+    c->colonists[3].profession = COLONIZE_PROF_STATESMAN;
     c->stock[COLONIZE_CARGO_FOOD] = 150; /* covers the deficit, so teaching pays */
     /* Three Elder Statesmen fill the Town Hall past the SoL steady state, so
      * bells do not compete for the two experts. */

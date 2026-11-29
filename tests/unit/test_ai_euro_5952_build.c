@@ -2167,6 +2167,37 @@ static int case_improved_absorb_skips_expert_for_elsewhere(void) {
   return rc;
 }
 
+/* #1958: a Fur Trader graduate in a colony with no fur trading leaves for
+ * the colony nearby whose Fur Trader's House has an unskilled worker. */
+static int case_improved_graduate_leaves_for_need(void) {
+  Fx f;
+  if (fx_build(&f, 3) != 0) {
+    return 1;
+  }
+  fx_wake_colonists(&f, 3);
+  ColonizeColony* a = f.col;
+  ColonizeColony* b = fx_colony_add(&f.colonies, NATION, 16, 8, 2);
+  f.col = b;
+  fx_wake_colonists(&f, 2);
+  f.col = a;
+  b->colonists[0].building_type = colonies_find_building(&f.colonies, "Fur Trader's House");
+  b->stock[COLONIZE_CARGO_FOOD] = 200;
+  a->colonists[0].profession = COLONIZE_PROF_FUR_TRADER;
+  const int slot[1] = {0};
+  const int prof[1] = {COLONIZE_PROF_FUR_TRADER};
+  const ColonizeWorld w = world_from_turn_ctx(&f.ctx);
+  ai_euro_improved_place_graduates(&w, a, slot, prof, 1);
+  int rc = a->colonist_count == 3 ? 0 : fail("graduate left with the mod off");
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  ai_euro_improved_place_graduates(&w, a, slot, prof, 1);
+  if (rc == 0 && a->colonist_count != 2) {
+    rc = fail("graduate wanted nearby stayed in a job outside his skill");
+  }
+  mods_campaign_set(0);
+  fx_done(&f);
+  return rc;
+}
+
 /* TB-19 fixed: the expert purchase charges the trained job's price (Expert
  * Farmer 1100), not the colonist slot's row (slot 7 = Silver Miner 900). */
 static int tb19_gold_spent(bool buggy, long* out_spent) {
@@ -2480,6 +2511,7 @@ static const TestCase k_cases[] = {
   {"case_improved_swap_expert_soldier", case_improved_swap_expert_soldier},
   {"case_improved_expert_target", case_improved_expert_target},
   {"case_improved_absorb_skips_expert_for_elsewhere", case_improved_absorb_skips_expert_for_elsewhere},
+  {"case_improved_graduate_leaves_for_need", case_improved_graduate_leaves_for_need},
   {"case_tb19_fixed_expert_price_is_trained_job", case_tb19_fixed_expert_price_is_trained_job},
   {"case_tb18_fixed_school_elects_craft_job", case_tb18_fixed_school_elects_craft_job},
   {"case_tb17_fixed_statesman_not_clamped", case_tb17_fixed_statesman_not_clamped},

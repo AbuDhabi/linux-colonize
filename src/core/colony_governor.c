@@ -66,10 +66,22 @@
  * whose job a non-expert already works wins over a dearer one. */
 #define GOV_TEACH_PRICE 1200.0
 /* A field expert the school turns out keeps his surplus over a non-expert
- * for the rest of the game: per teaching turn, this many turns of it (a
- * Schoolhouse graduate after 4). ponytail: flat payback, not the real
- * remaining game or the tier's turn count. */
-#define GOV_TEACH_FUTURE 2.5
+ * for the rest of the game (#1957): per teaching turn, the turns left after
+ * he graduates over the turns he takes (4 / 6 / 8 by the expert's school
+ * level). The game ends in 1850 (@RETIRING2), one turn a year before 1600
+ * and two after. */
+#define GOV_TEACH_END_YEAR 1850
+#define GOV_TEACH_INDOOR 3.0
+
+static double gov_teach_payback(const ColonizeWorld* w, int profession) {
+  const int level = colonies_job_school_tier(profession);
+  const int need = level == 1 ? 4 : level == 2 ? 6 : 8;
+  const ColonizeCol1Save* col1 = w->col1_ok ? w->col1 : NULL;
+  const int year = col1 ? (int)col1->head.year : 1492;
+  const int left = year < 1600 ? (1600 - year) + 2 * (GOV_TEACH_END_YEAR - 1600)
+                               : 2 * (GOV_TEACH_END_YEAR - year) - (col1 && col1->head.autumn ? 1 : 0);
+  return left > need ? (double)(left - need) / need : 0.0;
+}
 /* A school or church tier is worth building when seating with it scores
  * this much more a turn (teachers for spare students, preachers for hands
  * whose best job is worth little). */
@@ -157,9 +169,11 @@ typedef struct GovCtx {
   bool plot_ok[COLONIZE_COLONY_FIELD_TILES_MAX];
   int plots;
   int teach_cap; /* faculty: colonies_school_owned_tier */
-  /* Per teaching turn, a teacher of field expert j: his surplus over a
-   * non-expert on the best open plot, while plots outnumber the experts. */
-  double teach_gain[COLONIZE_FIELD_JOB_COUNT];
+  /* Per teaching turn, a teacher of expert j: a field expert's surplus over a
+   * non-expert on the best open plot, while plots outnumber the experts; an
+   * indoor expert's (#1958) while the colony has his workplace with a seat
+   * no expert holds. */
+  double teach_gain[COLONIES_JOB_TEACHER];
   const ColonizeColony* orig;
 } GovCtx;
 
@@ -229,7 +243,7 @@ static double gov_teach_value(const GovCtx* g, const ColonizeColony* c) {
     }
     ++taught;
     s += GOV_TEACH_VALUE + colonies_job_train_cost(t->profession) / GOV_TEACH_PRICE;
-    if (t->profession >= 0 && t->profession < COLONIZE_FIELD_JOB_COUNT) {
+    if (t->profession >= 0 && t->profession < COLONIES_JOB_TEACHER) {
       s += g->teach_gain[t->profession];
     }
     if (t->profession == UNITS_JOB_SOLDIER) {
@@ -852,8 +866,26 @@ static double gov_plan(const ColonizeWorld* w, const ColonizeColony* col, const 
       extra = d > extra ? d : extra;
     }
     if (experts > 0 && open > experts) {
-      g.teach_gain[job] = extra * wt->goods[colony_yield_job_cargo(job)] * GOV_TEACH_FUTURE;
+      g.teach_gain[job] = extra * wt->goods[colony_yield_job_cargo(job)] * gov_teach_payback(w, job);
     }
+  }
+  /* #1958: an indoor expert makes twice a non-expert's output. ponytail: a
+   * flat GOV_TEACH_INDOOR surplus, not the building tier's real rate. */
+  for (int job = COLONIZE_FIELD_JOB_COUNT; job < COLONIES_JOB_TEACHER; ++job) {
+    int experts = 0;
+    for (int i = 0; i < col->colonist_count; ++i) {
+      experts += col->colonists[i].active && col->colonists[i].profession == job;
+    }
+    if (experts == 0 || experts >= COLONIZE_BUILDING_MAX_WORKERS || colonies_job_workplace_building(pool, col, job) < 0) {
+      continue;
+    }
+    const double weight = job == COLONIZE_PROF_CARPENTER ? wt->hammers
+                          : job == COLONIZE_PROF_PREACHER ? wt->crosses
+                          : job == COLONIZE_PROF_STATESMAN ? wt->bells
+                          : job == COLONIZE_PROF_BLACKSMITH ? wt->goods[COLONIZE_CARGO_TOOLS]
+                          : job == COLONIZE_PROF_GUNSMITH  ? wt->goods[COLONIZE_CARGO_MUSKETS]
+                                                           : wt->goods[job]; /* rum .. coats = jobs 9..12 */
+    g.teach_gain[job] = GOV_TEACH_INDOOR * weight * gov_teach_payback(w, job);
   }
   for (int i = 0; i < col->colonist_count; ++i) {
     const ColonizeColonist* p = &col->colonists[i];

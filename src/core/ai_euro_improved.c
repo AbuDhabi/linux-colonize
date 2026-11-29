@@ -530,6 +530,65 @@ int ai_euro_expert_target(const ColonizeTurnContext* ctx, const ColonizeUnit* u,
   return best >= 0 ? best : fallback;
 }
 
+#define AI_EURO_GRADUATE_RANGE 8 /* tiles: "a colony nearby" for #1958 */
+
+/*
+ * MOD_AI_IMPROVEMENTS #1958 (not DOS): a school graduate whose new skill his
+ * colony cannot use (no one there works it unskilled, and the expert pick
+ * ai_euro_expert_target names another colony within AI_EURO_GRADUATE_RANGE
+ * tiles) leaves as a Colonist instead of staying in a job outside his skill;
+ * the 5952 absorb arm leaves him be (#1940) and the labor arm walks him
+ * there (#1939). Not below 2 colonists, nor under the #1938 Stockade floor.
+ */
+void ai_euro_improved_place_graduates(
+  const ColonizeWorld* w, ColonizeColony* c, const int* slot, const int* prof, int n
+) {
+  if (!w || !w->units || !w->colonies || !w->map || !c || !c->active) {
+    return;
+  }
+  ColonizeTurnContext ctx;
+  memset(&ctx, 0, sizeof(ctx));
+  ctx.units = w->units;
+  ctx.colonies = w->colonies;
+  ctx.map = w->map;
+  ctx.col1 = w->col1;
+  ctx.col1_ok = w->col1_ok;
+  ctx.human_nation = w->human_nation;
+  if (!ai_euro_improved(&ctx, c->nation_id)) {
+    return;
+  }
+  const int cid = map_continent_id_at(w->map, c->x, c->y);
+  for (int k = n - 1; k >= 0; --k) { /* high slots first: an eject shifts those above */
+    const int i = slot[k];
+    if (i < 0 || i >= c->colonist_count || c->colonist_count <= 2 || c->colonists[i].profession != prof[k] ||
+        colonies_colonist_occupation_job(w->colonies, &c->colonists[i]) == prof[k] ||
+        !colonies_eject_allowed(w->colonies, c) ||
+        (colonies_has_fortification(w->colonies, c) && c->colonist_count <= 3)) {
+      continue;
+    }
+    bool amateur = false;
+    for (int j = 0; j < c->colonist_count && !amateur; ++j) {
+      amateur = c->colonists[j].active && c->colonists[j].profession != prof[k] &&
+                colonies_colonist_occupation_job(w->colonies, &c->colonists[j]) == prof[k];
+    }
+    ColonizeUnit probe;
+    memset(&probe, 0, sizeof(probe));
+    probe.profession = prof[k];
+    probe.nation_id = c->nation_id;
+    probe.x = c->x;
+    probe.y = c->y;
+    const int target = amateur ? -1 : ai_euro_expert_target(&ctx, &probe, cid);
+    const ColonizeColony* t = target >= 0 && target != c->id ? colonies_get(w->colonies, target) : NULL;
+    if (!t || map_dos_dist(t->x - c->x, t->y - c->y) > AI_EURO_GRADUATE_RANGE) {
+      continue;
+    }
+    if (getenv("AI_IMPROVED_TRACE")) {
+      fprintf(stderr, "[graduate] n%d %s -> %s skill %d\n", c->nation_id, c->name, t->name, prof[k]);
+    }
+    (void)colonies_eject_colonist(w->colonies, c->id, i, w->units, COLONIZE_EJECT_COLONIST);
+  }
+}
+
 int ai_euro_pioneer_act(ColonizeTurnContext* ctx, ColonizeUnit* u, int nation_id) {
   if (!ctx || !ctx->map || !ctx->units || !u || !u->active || units_is_sea(ctx->units, u->id) ||
       !units_is_on_map(u) || !units_is_pioneer(ctx->units, u->id) ||

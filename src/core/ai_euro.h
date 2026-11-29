@@ -195,6 +195,12 @@ void ai_euro_spy_reset(void);
  * the crown slot during the War of Independence. For code without a turn
  * context (production, Europe market); the AI turn uses ai_euro_improved. */
 bool ai_euro_improved_nation(const ColonizeCol1Save* col1, int human_nation, int nation);
+/* #1958: each of an improved AI colony's skilled graduates `slot[i]` (skill
+ * `prof[i]`) not working his skill, whose skill the colony has no use for
+ * while a colony nearby does (ai_euro_expert_target), leaves as a Colonist. */
+void ai_euro_improved_place_graduates(
+  const ColonizeWorld* w, ColonizeColony* c, const int* slot, const int* prof, int n
+);
 /* #1917: gold an improved nation keeps back for building upkeep
  * (MOD_BUILDING_UPKEEP); 0 for anyone else or with that mod off. */
 enum { AI_EURO_UPKEEP_RESERVE_TURNS = 4 };

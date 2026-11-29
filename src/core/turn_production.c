@@ -1331,6 +1331,11 @@ COLONIZE_INTERNAL void turn_produce_education(TurnProduceCtx* pc) {
        * popup 0xe0f. */
       student->profession = teach_prof[t];
       chrome_sec = "TRAINPROFESSION";
+      if (pc->n_grad < 3) {
+        pc->grad_slot[pc->n_grad] = students[pick];
+        pc->grad_prof[pc->n_grad++] = teach_prof[t];
+        pc->grad_count = colony->colonist_count;
+      }
     }
     /* port_bugs.md #565: DOS's graduation loop (raw 57540-57588) calls 0cae /
      * the ladder writers on the student and never 0a7e — the student keeps
@@ -2292,6 +2297,11 @@ void turn_produce_one_colony(
   turn_produce_spoilage(&ctx);
   turn_produce_cargo_ready(&ctx);
   turn_produce_depletion(&ctx);
+  /* MOD_AI_IMPROVEMENTS #1958 (not DOS); a birth or death since leaves the
+   * slots stale, so they are skipped. */
+  if (ctx.world && ctx.n_grad > 0 && colony->colonist_count == ctx.grad_count) {
+    ai_euro_improved_place_graduates(ctx.world, colony, ctx.grad_slot, ctx.grad_prof, ctx.n_grad);
+  }
 }
 
 /*

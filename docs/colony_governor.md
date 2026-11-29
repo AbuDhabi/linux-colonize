@@ -107,8 +107,8 @@ rows count 0, and the widest price gap is worth less than one such
 non-expert), so with no real need the school takes the dearest expert to spare.
 A field expert teacher (farmer, fisherman, ...) also scores his graduates'
 future surplus: his yield over a non-expert's on the best open plot for the
-job, at the governor's weight for it, times 2.5 (`GOV_TEACH_FUTURE`), while
-the colony has more such plots than experts (a fisherman needs the Docks). Under
+job, at the governor's weight for it, times the turns left to 1850 after he graduates over the turns he takes (`gov_teach_payback`: 4 / 6 / 8 by school level; #1957), while
+the colony has more such plots than experts (a fisherman needs the Docks). An indoor expert teacher (Carpenter, Statesman, craftsmen; #1958) scores the same payback on a flat surplus of 3 (`GOV_TEACH_INDOOR`) at the weight of his output (hammers, bells, crosses, or the good), while the colony has his workplace and fewer than three experts of his kind. Under
 Military (Balanced: half) a Veteran Soldier teacher also scores his graduates as 50 muskets
 each over the College's six turns (`GOV_VETERAN_MUSKETS`, about 42 a turn),
 so a veteran with students teaches, and the College probe builds the College
