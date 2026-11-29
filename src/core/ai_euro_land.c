@@ -4260,7 +4260,13 @@ static int ai_euro_20e6_army_home(
   if (t != UNITS_KIND_ARTILLERY && (!on_own || ai_euro_20e6_tile_armed(ctx, s->nation, u->x, u->y) > 1)) {
     sc = ai_euro_20e6_short_garrison(ctx, u, s->nation);
   }
+  /* #1935: the colony a unit holds or heads for becomes its home (+0x314a),
+   * so the 035e homed tally there counts it; DOS binds only unbound units, and
+   * redeployed ones kept their old home, which left St. Martin (discard t133,
+   * pop 1, 11 armed) flagged SHORT_DEFENDERS for good and drew every spare
+   * Soldier and Dragoon on the continent. */
   if (on_own && !sc) {
+    ai_euro_20e6_origin_set(u, colonies_id_at(ctx->colonies, u->x, u->y));
     u->col1_ai_plan = 0x47;
     ai_euro_20e6_stay_tail_589e(u);
     return 1;
@@ -4281,6 +4287,7 @@ static int ai_euro_20e6_army_home(
   if (!hc) {
     return 0;
   }
+  ai_euro_20e6_origin_set(u, hc->id);
   u->col1_ai_plan = 0x39;
   ai_euro_set_goto(u, UNITS_ORDER_AI_MOVE, hc->x, hc->y);
   return 1;

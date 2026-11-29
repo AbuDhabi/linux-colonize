@@ -4262,8 +4262,11 @@ static int unit_improved_soldier_goes_to_short_colony(void) {
     mods_campaign_set(0);
     press_continent(&f, 1, x, 8, 0);
     const int sent = units_orders_follow_goto(u->orders) && u->goto_x == 12 && u->goto_y == 8;
+    /* #1935: the destination becomes the unit's home colony. */
+    const int rehomed = (int)u->col1_origin == colonies_id_at(&f.colonies, 12, 8);
     fixture_free(&f);
     if (!sent) return fail(x == 7 ? "field Soldier must walk to the empty colony" : "a second Soldier on a colony must leave for the empty colony");
+    if (!rehomed) return fail("redeployed Soldier keeps its old home colony");
   }
   return 0;
 }
