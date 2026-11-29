@@ -3563,8 +3563,9 @@ COLONIZE_INTERNAL void ai_euro_5952_specialist_arms(
      * at its own @JOB price and waits on the dock for a ship; no tax bump
      * (R3). One waiting expert of a kind at a time. */
     const int price = ai_euro_5952_job_price(trained);
-    if (price != INT_MIN && ai_euro_gold_free(ctx, nation) >= price &&
-        ai_euro_europe_train_expert(ctx, nation, trained)) {
+    /* #1944: recruits instead when cheaper for the same use */
+    if (price != INT_MIN && ai_euro_improved_recruit_instead(ctx, nation, price, 0) < 0 &&
+        ai_euro_gold_free(ctx, nation) >= price && ai_euro_europe_train_expert(ctx, nation, trained)) {
       europe_nation_gold_add(ctx->europe, ctx->col1, nation, -(long)price);
     }
     return;
@@ -3653,12 +3654,19 @@ int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation) {
       break;
     }
     const long price = ai_euro_5952_job_price(pick);
-    if (ai_euro_gold_free(ctx, nation) - price < AI_EURO_SURPLUS_KEEP ||
-        !ai_euro_europe_train_expert(ctx, nation, pick)) {
+    /* #1944: a random dock recruit when that is the cheaper way to the job */
+    const int recruited = ai_euro_improved_recruit_instead(ctx, nation, price, AI_EURO_SURPLUS_KEEP);
+    if (recruited == 0) {
       break;
     }
-    europe_nation_gold_add(ctx->europe, ctx->col1, nation, -price);
-    have[pick]++;
+    if (recruited < 0) {
+      if (ai_euro_gold_free(ctx, nation) - price < AI_EURO_SURPLUS_KEEP ||
+          !ai_euro_europe_train_expert(ctx, nation, pick)) {
+        break;
+      }
+      europe_nation_gold_add(ctx->europe, ctx->col1, nation, -price);
+      have[pick]++;
+    }
     spare++;
     trained++;
   }

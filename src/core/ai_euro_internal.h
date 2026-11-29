@@ -796,6 +796,14 @@ int ai_euro_pioneer_act(ColonizeTurnContext* ctx, ColonizeUnit* u, int nation_id
 int ai_euro_europe_train_expert(ColonizeTurnContext* ctx, int nation, int profession);
 /* #1908: improved purse above 10k trains needed experts, else founders. */
 int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation);
+/* MOD_AI_IMPROVEMENTS #1944 (ai_euro_europe.c): before an improved nation
+ * trains an expert at `expert_price`, buy a random dock recruit instead when
+ * that is the cheaper way to the same use: the expert is worth the cost of
+ * two recruits bought in turn (the second after the first spends crosses),
+ * plus an eighth.
+ * -1: train the expert; 1: a recruit was bought; 0: a recruit is the better
+ * buy but the purse past `keep` (or the unit cap) does not allow it. */
+int ai_euro_improved_recruit_instead(ColonizeTurnContext* ctx, int nation_id, long expert_price, long keep);
 
 /* MOD_AI_IMPROVEMENTS 4.8: the governor focus (ColonyGovernor) an AI
  * colony is seated with this tick. */

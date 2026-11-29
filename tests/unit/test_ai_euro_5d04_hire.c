@@ -1541,6 +1541,48 @@ static int improved_dragoon_buy_takes_cheapest_expert(void) {
                           UNITS_JOB_SCOUT);
 }
 
+/* #1944/#1945: an improved nation buys a random dock recruit instead of an
+ * expert dearer than two recruits bought in turn plus an eighth. Discoverer,
+ * no crosses: 140 then 160, x 9/8 = 337; a 1100 Farmer loses to it, a 300
+ * expert does not; the buy counts toward the next price. */
+static int improved_recruit_instead_of_dear_expert(void) {
+  const int nation = 1;
+  Fixture f;
+  if (fixture_init(&f, nation, 5, 100) != 0) {
+    return 1;
+  }
+  f.col1.player[nation].control = 1;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  int rc = 0;
+  if (ai_euro_improved_recruit_instead(&f.ctx, nation, 300, 0) != -1) {
+    rc = fail("a 300 expert lost to a 140 recruit");
+  }
+  const uint32_t gold = f.col1.nation[nation].gold;
+  if (rc == 0 && (ai_euro_improved_recruit_instead(&f.ctx, nation, 1100, 0) != 1 ||
+                  f.col1.nation[nation].gold != gold - 140 || europe_land_unit_count(&f, nation) != 1)) {
+    fprintf(stderr, "gold %u -> %u, dock %d\n", (unsigned)gold, (unsigned)f.col1.nation[nation].gold,
+            europe_land_unit_count(&f, nation));
+    rc = fail("a 1100 expert did not give way to a 140 recruit");
+  }
+  if (rc == 0 && f.col1.nation[nation].recruit_count != 1) {
+    rc = fail("the recruit was not counted toward the next price");
+  }
+  /* Viceroy after 10 recruits: 60 + 6 x 10 */
+  f.col1.head.difficulty = 4;
+  f.col1.nation[nation].recruit_count = 10;
+  const uint32_t gold2 = f.col1.nation[nation].gold;
+  if (rc == 0 && (ai_euro_improved_recruit_instead(&f.ctx, nation, 1100, 0) != 1 ||
+                  f.col1.nation[nation].gold != gold2 - 120)) {
+    rc = fail("Viceroy recruit 11 not priced 120");
+  }
+  if (rc == 0 && ai_euro_improved_recruit_instead(&f.ctx, nation, 1100, 900) != 0) {
+    rc = fail("recruit bought past the purse keep");
+  }
+  mods_campaign_set(0);
+  fixture_free(&f);
+  return rc;
+}
+
 static const TestCase k_cases[] = {
     {"wanting_count_restarts_each_ai_turn", wanting_count_restarts_each_ai_turn},
     {"departing_ship_buys_wanted_cargo", departing_ship_buys_wanted_cargo},
@@ -1549,6 +1591,7 @@ static const TestCase k_cases[] = {
     {"afloat_cargo_cancels_colony_demand", afloat_cargo_cancels_colony_demand},
     {"improved_pool_rolls_real_difficulty", improved_pool_rolls_real_difficulty},
     {"improved_dragoon_buy_takes_cheapest_expert", improved_dragoon_buy_takes_cheapest_expert},
+    {"improved_recruit_instead_of_dear_expert", improved_recruit_instead_of_dear_expert},
     {"sold_amount_seeds_departure_gold_gate", sold_amount_seeds_departure_gold_gate},
     {"stale_scratch_carries_across_hulls", stale_scratch_carries_across_hulls},
     {"dock_boarding_takes_latest_arrivals_in_arrival_order",

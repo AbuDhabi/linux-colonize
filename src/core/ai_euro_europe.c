@@ -813,6 +813,13 @@ static int ai_euro_5d04_cb_dock_pop_candidate(int profession) {
   }
   units_set_nation(u, ai_euro_s_5d04_nation);
   u->moves = units_max_mp(ctx->units, id); /* FUN_1427_06b4 +0x3149 = 0 spent; 0718 writes none */
+  /* MOD_AI_IMPROVEMENTS #1945 (not DOS): every caller is a paid recruit, and
+   * an improved nation's recruit price climbs with them as the human's does
+   * (europe_bump_recruit_count, same 180 cap); DOS never counts AI recruits. */
+  ColonizeCol1Nation* rnat = &ctx->col1->nation[ai_euro_s_5d04_nation];
+  if (ai_euro_improved(ctx, ai_euro_s_5d04_nation) && rnat->recruit_count < 180) {
+    rnat->recruit_count++;
+  }
   /* raw 59133 `*(undefined1 *)(iVar2 + 0x314c) = 1`: FUN_38fd_0718 parks the
    * fresh recruit SENTRY in the harbour (+0x314c = the orders byte; europe.c
    * does the same for the human harbour spawn). port_bugs.md #509. */
@@ -1289,6 +1296,10 @@ static long ai_euro_recruit_price_crosses(const ColonizeCol1Nation* nat) {
 static void ai_euro_recruit_spend_crosses(ColonizeCol1Nation* nat) {
   if (ai_euro_recruit_crosses_overflow(nat)) {
     nat->current_crosses = (uint16_t)(nat->current_crosses - nat->needed_crosses);
+  } else if (ai_euro_s_5d04_ctx && ai_euro_improved(ai_euro_s_5d04_ctx, ai_euro_s_5d04_nation)) {
+    /* #1945: a recruit bought under the human's price rule empties the
+     * meter as the human's does (europe_spend_crosses). */
+    nat->current_crosses = 0;
   }
 }
 
@@ -1497,6 +1508,23 @@ COLONIZE_INTERNAL int ai_euro_5d04_late_discount(int difficulty, uint32_t price)
   return (int16_t)(difficulty * (int16_t)price * 10) / -100;
 }
 
+/* MOD_AI_IMPROVEMENTS #1945 (not DOS): an improved nation's dock recruit
+ * climbs with recruits bought, as the human's does, on a gradient that eases
+ * with difficulty: 140 + 20 a recruit at Discoverer (the human's own), down
+ * to 60 + 6 at Viceroy, linear between (user, 2026-11-29). Crosses discount
+ * it toward a fifth, the human's rule (europe_compute_recruit_passage)
+ * without its 100 floor. */
+static long ai_euro_improved_recruit_passage(const ColonizeCol1Nation* nat, int difficulty) {
+  const int d = difficulty < 0 ? 0 : difficulty > 4 ? 4 : difficulty;
+  const long base = 140 - 20 * d + (long)nat->recruit_count * (40 - 7 * d) / 2;
+  const long floor_val = base / 5;
+  if (nat->current_crosses > nat->needed_crosses) {
+    return floor_val;
+  }
+  const long price = base - (base - floor_val) * (long)nat->current_crosses / ((long)nat->needed_crosses + 1);
+  return price < 10 ? 10 : price;
+}
+
 /* raw 92863-92871: the armed recruit's price, muskets included unless the
  * nation banks a lot. */
 static uint32_t ai_euro_5d04_soldier_price(const ColonizeCol1Nation* nat, int difficulty, int turn) {
@@ -1504,6 +1532,9 @@ static uint32_t ai_euro_5d04_soldier_price(const ColonizeCol1Nation* nat, int di
   const long extra =
     ((long)base2 * ai_euro_recruit_price_crosses(nat)) / (-1L - (long)nat->needed_crosses);
   uint32_t price = (uint32_t)(base2 + extra);
+  if (ai_euro_s_5d04_ctx && ai_euro_improved(ai_euro_s_5d04_ctx, ai_euro_s_5d04_nation)) {
+    price = (uint32_t)ai_euro_improved_recruit_passage(nat, difficulty); /* #1945 */
+  }
   if (nat->musket_bank_lots == 0) {
     price += (uint32_t)(ai_euro_5d04_cb_price(COLONIZE_CARGO_MUSKETS) * 50);
   }
@@ -1997,6 +2028,52 @@ static void ai_euro_improved_army_buy(Ai5d04HireTail* t) {
   ai_euro_5d04_cb_sync_gold();
 }
 
+/* MOD_AI_IMPROVEMENTS #1944 (not DOS): an expert is worth this many random
+ * dock recruits, in quarters (2.25: a little more than two). The two are
+ * priced in turn, so the pair cost x 9/8 is weighed against the expert. */
+#define AI_EURO_EXPERT_RECRUITS_X4 9
+
+/* An improved nation's dock recruit price (#1945). */
+static long ai_euro_improved_recruit_price(const ColonizeTurnContext* ctx, const ColonizeCol1Nation* nat) {
+  return ai_euro_improved_recruit_passage(nat, (int)ctx->col1->head.difficulty);
+}
+
+int ai_euro_improved_recruit_instead(ColonizeTurnContext* ctx, int nation_id, long expert_price, long keep) {
+  if (!ctx || !ctx->col1_ok || !ctx->col1 || !ctx->units || nation_id < 0 || nation_id > 3) {
+    return -1;
+  }
+  ColonizeCol1Nation* nat = &ctx->col1->nation[nation_id];
+  ColonizeTurnContext* const saved_ctx = ai_euro_s_5d04_ctx;
+  const int saved_nation = ai_euro_s_5d04_nation;
+  ai_euro_s_5d04_ctx = ctx;
+  ai_euro_s_5d04_nation = nation_id;
+  const long price = ai_euro_improved_recruit_price(ctx, nat);
+  /* The second recruit pays what the first leaves: one more bought, the
+   * crosses spent. The expert's worth is the pair's cost, plus an eighth. */
+  ColonizeCol1Nation after = *nat;
+  ai_euro_recruit_spend_crosses(&after);
+  if (after.recruit_count < 180) {
+    after.recruit_count++;
+  }
+  const long pair = price + ai_euro_improved_recruit_price(ctx, &after);
+  if (price <= 0 || expert_price * 8 <= pair * AI_EURO_EXPERT_RECRUITS_X4 ||
+      ai_euro_gold_free(ctx, nation_id) - price < keep) {
+    ai_euro_s_5d04_ctx = saved_ctx;
+    ai_euro_s_5d04_nation = saved_nation;
+    return price <= 0 || expert_price * 8 <= pair * AI_EURO_EXPERT_RECRUITS_X4 ? -1 : 0;
+  }
+  const int slot = dos_rng_range(ctx->rng, 0, 2);
+  const int cand = ai_euro_5d04_cb_dock_pop_candidate(nat->recruit[slot]);
+  if (cand >= 0) {
+    europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -price);
+    ai_euro_recruit_spend_crosses(nat);
+    (void)ai_euro_5d04_refill_pool_slot(slot);
+  }
+  ai_euro_s_5d04_ctx = saved_ctx;
+  ai_euro_s_5d04_nation = saved_nation;
+  return cand >= 0 ? 1 : 0;
+}
+
 /*
  * Raw 86065-86561 — Europe hire ladder + profession/reward tail. DOS is one
  * function body whose locals thread across all three phases in one scope;
@@ -2103,7 +2180,9 @@ static void ai_euro_5d04_hire_ladder_tail(
     }
     /* asm 521d:6320-6332: local_38 and local_38 + reserve are 16-bit words,
      * CWD-extended and compared signed (JG/JL on the high word) to gold. */
-    const int16_t recruit_swap_price = (int16_t)(scaled + base); /* DOS local_38 */
+    const int16_t recruit_swap_price =
+      ai_euro_improved(ctx, nation_id) ? (int16_t)ai_euro_improved_recruit_passage(nat, difficulty) /* #1945 */
+                                       : (int16_t)(scaled + base); /* DOS local_38 */
     if (ai_euro_gold_free(ctx, nation_id) >= (int32_t)(int16_t)(recruit_swap_price + reserve) + fleet_reserve) {
       europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -recruit_swap_price);
       ai_euro_recruit_spend_crosses(nat);

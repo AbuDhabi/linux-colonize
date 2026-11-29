@@ -1658,6 +1658,8 @@ static int case_improved_surplus_trains_experts(void) {
     f.col->colonists[s].profession = COLONIZE_PROF_FREE_COLONIST;
   }
   f.col->colonists[0].field_job = COLONIZE_PROF_FARMER;
+  /* #1944: dock recruits at 2140 (100 bought) leave the experts the better buy */
+  f.col1.nation[NATION].recruit_count = 100;
   f.col1.nation[NATION].gold = 10500;
   int rc = 0;
   if (ai_euro_improved_surplus_train(&f.ctx, NATION) != 0) {
@@ -1677,6 +1679,35 @@ static int case_improved_surplus_trains_experts(void) {
                       surplus_units_with(&f, COLONIZE_PROF_LUMBERJACK) +
                       surplus_units_with(&f, COLONIZE_PROF_CARPENTER) < 1)) {
     rc = fail("no founder trained with nothing to replace");
+  }
+  mods_campaign_set(0);
+  fx_done(&f);
+  return rc;
+}
+
+/* #1944: at the first recruits' 140 and 160 gold (x 9/8 = 337) the 1100
+ * Farmer the farming colonist needs is met by dock recruits instead. */
+static int case_improved_surplus_recruits_over_dear_expert(void) {
+  Fx f;
+  if (fx_build(&f, 3) != 0) {
+    return 1;
+  }
+  reports_names_load_catalogs("COLONIZE");
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  for (int s = 0; s < 3; ++s) {
+    f.col->colonists[s].building_type = -1;
+    f.col->colonists[s].field_job = COLONIZE_PROF_SUGAR_PLANTER;
+    f.col->colonists[s].profession = COLONIZE_PROF_FREE_COLONIST;
+  }
+  f.col->colonists[0].field_job = COLONIZE_PROF_FARMER;
+  for (int j = 0; j < 3; ++j) {
+    f.col1.nation[NATION].recruit[j] = UNITS_JOB_NONE; /* zeroed bytes read as Expert Farmers */
+  }
+  f.col1.nation[NATION].gold = 13000;
+  int rc = 0;
+  /* (a refilled pool slot may still hand out an Expert Farmer at recruit price) */
+  if (ai_euro_improved_surplus_train(&f.ctx, NATION) < 1 || 13000 - (long)f.col1.nation[NATION].gold >= 1100) {
+    rc = fail("trained a 1100 Farmer over 140-gold recruits");
   }
   mods_campaign_set(0);
   fx_done(&f);
@@ -2402,6 +2433,7 @@ static const TestCase k_cases[] = {
   {"case_improved_inland_custom_house", case_improved_inland_custom_house},
   {"case_improved_inland_wagon_wanted", case_improved_inland_wagon_wanted},
   {"case_improved_surplus_trains_experts", case_improved_surplus_trains_experts},
+  {"case_improved_surplus_recruits_over_dear_expert", case_improved_surplus_recruits_over_dear_expert},
   {"case_seam_colony_tick_unseat_all", case_seam_colony_tick_unseat_all},
   {"case_blacksmith_gate_reads_local_1b0", case_blacksmith_gate_reads_local_1b0},
   {"case_starter_horses_purchase", case_starter_horses_purchase},
