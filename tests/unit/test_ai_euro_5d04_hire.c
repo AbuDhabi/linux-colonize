@@ -1515,13 +1515,14 @@ static int dragoon_buy_case(int r0, int r1, int r2, int want) {
         units_type(&f.units, u->type_index)->domain == COLONIZE_UNIT_DOMAIN_LAND) {
       if (u->profession == want) {
         fur++;
-      } else {
-        other++;
+      } else if (u->profession == COLONIZE_PROF_STATESMAN) {
+        other++; /* the dearest expert: never the pick while a cheaper slot is there */
       }
     }
   }
   fixture_free(&f);
-  if (fur != 1 || other != 0) {
+  /* #1947: up to 4 Dragoons a turn, so only the first pick is pinned down */
+  if (fur < 1 || other != 0) {
     fprintf(stderr, "recruits: wanted job %d: %d, other %d\n", want, fur, other);
     return fail("Dragoon buy took the wrong pool slot");
   }
@@ -1620,6 +1621,7 @@ static int improved_recruit_instead_of_dear_expert(void) {
   fixture_free(&f);
   return rc;
 }
+
 
 static const TestCase k_cases[] = {
     {"wanting_count_restarts_each_ai_turn", wanting_count_restarts_each_ai_turn},

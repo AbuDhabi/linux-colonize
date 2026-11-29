@@ -1970,12 +1970,12 @@ static void ai_euro_improved_artillery_buy(Ai5d04HireTail* t) {
  * cheapest to train on the dock goes (#1943: a pool of three experts
  * otherwise blocks the buy for good, which #1942's kinder Viceroy pool made
  * common). */
-static void ai_euro_improved_army_buy(Ai5d04HireTail* t) {
+static int ai_euro_improved_army_buy(Ai5d04HireTail* t) {
   ColonizeTurnContext* ctx = t->ctx;
   const int nation_id = t->nation_id;
   ColonizeCol1Nation* nat = t->nat;
   if (t->woi || !ai_euro_improved_army_short(ctx, nation_id)) {
-    return;
+    return 0;
   }
   int slot = -1;
   int slot_rank = 0;
@@ -2007,11 +2007,11 @@ static void ai_euro_improved_army_buy(Ai5d04HireTail* t) {
   const int horse_cost = scout ? 0 : ai_euro_5d04_cb_price(COLONIZE_CARGO_HORSES) * UNITS_EQUIP_HORSES;
   const long price = (long)ai_euro_5d04_soldier_price(nat, t->difficulty, t->turn) + horse_cost;
   if (slot < 0 || ai_euro_gold_free(ctx, nation_id) < price + t->fleet_reserve) {
-    return;
+    return 0;
   }
   const int cand = ai_euro_5d04_cb_dock_pop_candidate(nat->recruit[slot]);
   if (cand < 0) {
-    return;
+    return 0;
   }
   ai_euro_5d04_cb_set_unit_dispatch_byte(cand, 4);
   europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -price);
@@ -2026,6 +2026,7 @@ static void ai_euro_improved_army_buy(Ai5d04HireTail* t) {
   }
   (void)ai_euro_5d04_refill_pool_slot(slot);
   ai_euro_5d04_cb_sync_gold();
+  return 1;
 }
 
 /* MOD_AI_IMPROVEMENTS #1944 (not DOS): an expert is worth this many random
@@ -2219,33 +2220,45 @@ static void ai_euro_5d04_hire_ladder_tail(
    * with nobody waiting on the dock the fleet is keeping up (pt7h: England
    * held off recruiting from t450 on with an empty dock). */
   const int recruit_cargo_short = f->cargo_short && !ai_euro_improved(ctx, nation_id);
-  if (!woi && !dock_has_non_ship_unit && !recruit_cargo_short && !expand_signal &&
-      colonies_want_colonists - (int)stuff->free_colonist_counts[nation_id] >=
-        (stuff->colony_counts[nation_id] >> 1)) {
-    const int base = ((int)nat->recruit_count - difficulty + 7) * 20;
-    const long scaled =
-      ((long)base * ai_euro_recruit_price_crosses(nat)) / (-1L - (long)nat->needed_crosses);
-    /* raw 92601 reads `-0x6bf0` = census_pop_proxy, not free_colonist_counts
-     * (fixed 2026-09-07e — the same −0x6bf0/−0x6bf8 mix-up the ladder gate
-     * had before 2026-09-07d). */
-    int reserve = ((int)stuff->census_pop_proxy[nation_id] * 30 - turn) * 2;
-    if (reserve < 0) {
-      reserve = 0;
-    }
-    /* asm 521d:6320-6332: local_38 and local_38 + reserve are 16-bit words,
-     * CWD-extended and compared signed (JG/JL on the high word) to gold. */
-    const int16_t recruit_swap_price =
-      ai_euro_improved(ctx, nation_id) ? (int16_t)ai_euro_improved_recruit_passage(nat, difficulty) /* #1945 */
-                                       : (int16_t)(scaled + base); /* DOS local_38 */
-    if (ai_euro_gold_free(ctx, nation_id) >= (int32_t)(int16_t)(recruit_swap_price + reserve) + fleet_reserve) {
-      europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -recruit_swap_price);
-      ai_euro_recruit_spend_crosses(nat);
-      const int slot = dos_rng_range(ctx->rng, 0, 2); /* nat->recruit[3] */
-      const int candidate = ai_euro_5d04_cb_dock_pop_candidate(nat->recruit[slot]);
-      if (candidate >= 0) {
+  /* MOD_AI_IMPROVEMENTS #1947 (not DOS): an improved nation repeats the
+   * swap up to 4 times a turn, each recruit counting as one more spare
+   * colonist against the colonies' want, the price and purse re-read each
+   * time; its own fresh recruits on the dock do not stop the next. */
+  const int swap_cap = ai_euro_improved(ctx, nation_id) ? 4 : 1;
+  for (int swapped = 0; swapped < swap_cap; ++swapped) {
+    if (!woi && (swapped > 0 || !dock_has_non_ship_unit) && !recruit_cargo_short && !expand_signal &&
+        colonies_want_colonists - (int)stuff->free_colonist_counts[nation_id] - swapped >=
+          (stuff->colony_counts[nation_id] >> 1)) {
+      const int base = ((int)nat->recruit_count - difficulty + 7) * 20;
+      const long scaled =
+        ((long)base * ai_euro_recruit_price_crosses(nat)) / (-1L - (long)nat->needed_crosses);
+      /* raw 92601 reads `-0x6bf0` = census_pop_proxy, not free_colonist_counts
+       * (fixed 2026-09-07e — the same −0x6bf0/−0x6bf8 mix-up the ladder gate
+       * had before 2026-09-07d). */
+      int reserve = ((int)stuff->census_pop_proxy[nation_id] * 30 - turn) * 2;
+      if (reserve < 0) {
+        reserve = 0;
+      }
+      /* asm 521d:6320-6332: local_38 and local_38 + reserve are 16-bit words,
+       * CWD-extended and compared signed (JG/JL on the high word) to gold. */
+      const int16_t recruit_swap_price =
+        ai_euro_improved(ctx, nation_id) ? (int16_t)ai_euro_improved_recruit_passage(nat, difficulty) /* #1945 */
+                                         : (int16_t)(scaled + base); /* DOS local_38 */
+      if (ai_euro_gold_free(ctx, nation_id) >= (int32_t)(int16_t)(recruit_swap_price + reserve) + fleet_reserve) {
+        europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -recruit_swap_price);
+        ai_euro_recruit_spend_crosses(nat);
+        const int slot = dos_rng_range(ctx->rng, 0, 2); /* nat->recruit[3] */
+        const int candidate = ai_euro_5d04_cb_dock_pop_candidate(nat->recruit[slot]);
+        if (candidate < 0) {
+          break;
+        }
         (void)ai_euro_5d04_refill_pool_slot(slot); /* FUN_38fd_46d4 */
         dock_head_idx = candidate;
+      } else {
+        break;
       }
+    } else {
+      break;
     }
   }
 
@@ -2280,7 +2293,9 @@ static void ai_euro_5d04_hire_ladder_tail(
   ai_euro_5d04_hire_tail_colony_demand(&tail);
   ai_euro_improved_scout_buy(ctx, nation_id);
   ai_euro_improved_artillery_buy(&tail);
-  ai_euro_improved_army_buy(&tail);
+  /* #1947: up to 4 Dragoons a turn while the army is short and the purse holds */
+  for (int k = 0; k < 4 && ai_euro_improved_army_buy(&tail); ++k) {
+  }
   (void)ai_euro_improved_surplus_train(ctx, nation_id); /* #1908 */
   ai_euro_5d04_hire_tail_departing_ships(&tail);
 }
