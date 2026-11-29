@@ -582,7 +582,7 @@ void colony_screen_draw_governor(
   );
   /* "Autobuy tools" (row 7) under the area view, the box in FONTTINY's
    * checkbox glyphs: ']' filled = on, '[' hollow = off (as @CUSTOM's rows). */
-  const char* autobuy = assets_msg_line_or(labels, "MODGOVERNOR", 7, "");
+  const char* autobuy = assets_msg_line_or(labels, "MODGOVERNOR", 8, "");
   if (autobuy[0]) {
     snprintf(text, sizeof(text), "%c %s", colony->governor_autobuy ? ']' : '[', autobuy);
     view->governor_autobuy_w = font_text_width(font, text);

@@ -157,3 +157,4 @@ Cash: the most profitable goods.
 Industry: tools, muskets, artillery, ships.
 Politics: liberty bells and crosses.
 Military: forts, guns, horses, growth.
+Balanced: a little of everything.

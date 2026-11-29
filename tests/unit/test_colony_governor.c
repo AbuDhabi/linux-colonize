@@ -580,6 +580,28 @@ static int case_military_walls_and_growth(void) {
   return 0;
 }
 
+/* Balanced: no Stockade (the colony could no longer be abandoned), a
+ * project from its own list, and no food deficit. */
+static int case_balanced_no_stockade(void) {
+  GovFx f;
+  if (!gov_fx_open(&f)) {
+    return 1;
+  }
+  ColonizeColony* c = f.col;
+  c->building_in_production = -1;
+  c->governor = COLONY_GOVERNOR_BALANCED;
+  colony_governor_run_w(&f.w, c->id);
+  const int project = c->building_in_production;
+  const int stockade = colonies_building_row(&f.pool, COLONY_BUILDING_STOCKADE);
+  const int food = gov_preview(&f).food_net;
+  gov_fx_close(&f);
+  if (project < 0 || project == stockade || food < 0) {
+    fprintf(stderr, "project %d (stockade %d), food_net %d\n", project, stockade, food);
+    return 1;
+  }
+  return 0;
+}
+
 /* At 100% SoL with every Father in (the pool buys nothing), the governor
  * still keeps a statesman for the 2 * pop bells a turn that hold it there. */
 static int case_bells_keep_full_sol(void) {
@@ -1234,6 +1256,7 @@ static const TestCase k_cases[] = {
   {"no_tribal_land", case_no_tribal_land},
   {"bells_keep_full_sol", case_bells_keep_full_sol},
   {"military_walls_and_growth", case_military_walls_and_growth},
+  {"balanced_no_stockade", case_balanced_no_stockade},
   {"no_food_low_popup", case_no_food_low_popup},
   {"converts_outdoors", case_converts_outdoors},
   {"industry_tools_and_muskets", case_industry_tools_and_muskets},

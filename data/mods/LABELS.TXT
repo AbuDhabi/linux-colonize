@@ -10,9 +10,9 @@
 ABANDON
 
 ;       mods.colony_governor: the colony screen's line above the area view.
-;       Row 0 = the caption, rows 1..6 = the settings in ColonyGovernor
-;       order (none, Farming, Cash, Industry, Politics, Military); row 7 =
-;       the checkbox under the area view; row 8 = the status-line verb of
+;       Row 0 = the caption, rows 1..7 = the settings in ColonyGovernor
+;       order (none, Farming, Cash, Industry, Politics, Military, Balanced);
+;       row 8 = the checkbox under the area view; row 9 = the status-line verb of
 ;       its purchase ("<colony> buys <n> tools for <gold>.").
 @MODGOVERNOR
 Governor:
@@ -22,5 +22,6 @@ Cash
 Industry
 Politics
 Military
+Balanced
 Autobuy tools
 buys

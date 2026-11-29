@@ -621,7 +621,10 @@ static void gov_weights(const ColonizeWorld* w, const ColonizeColony* col, int g
   const bool custom_house = gov_nation_has_custom_house(w->colonies, col->nation_id) ||
                             colonies_has_building_row(w->colonies, col, COLONY_BUILDING_CUSTOM_HOUSE);
   const bool improved = ai_euro_improved_nation(w->col1_ok ? w->col1 : NULL, -1, col->nation_id);
-  const double scale = gov == COLONY_GOVERNOR_CASH ? 1.0 : improved ? 0.5 : 0.25;
+  const double scale = gov == COLONY_GOVERNOR_CASH       ? 1.0
+                       : gov == COLONY_GOVERNOR_BALANCED ? (improved ? 0.75 : 0.5)
+                       : improved                        ? 0.5
+                                                         : 0.25;
   for (int k = 1; k < COLONIZE_CARGO_COUNT; ++k) {
     const bool crafted = improved && k >= COLONIZE_CARGO_RUM && k <= COLONIZE_CARGO_COATS;
     wt->goods[k] = gov_sale_value(w, col->nation_id, k, custom_house) * (crafted ? 1.0 : scale);
@@ -665,6 +668,22 @@ static void gov_weights(const ColonizeWorld* w, const ColonizeColony* col, int g
     case COLONY_GOVERNOR_POLITICS:
       wt->bells = 6.0;
       wt->crosses = 5.0;
+      break;
+    case COLONY_GOVERNOR_BALANCED:
+      /* A blend: between the base and the specialists, no one goal first.
+       * Muskets keep behind the net tools as under Industry; a Veteran
+       * Soldier teacher counts half what he does under Military. */
+      wt->goods[COLONIZE_CARGO_FOOD] = 3.0;
+      wt->bells = 1.5;
+      wt->crosses = 1.0;
+      wt->hammers = 3.0;
+      wt->goods[COLONIZE_CARGO_TOOLS] = 2.0;
+      wt->goods[COLONIZE_CARGO_MUSKETS] = 2.0;
+      wt->musket_excess = wt->goods[COLONIZE_CARGO_MUSKETS];
+      wt->goods[COLONIZE_CARGO_ORE] = 0.5;
+      wt->full_upto[COLONIZE_CARGO_TOOLS] = GOV_INDUSTRY_STOCK;
+      wt->full_upto[COLONIZE_CARGO_MUSKETS] = GOV_INDUSTRY_STOCK;
+      wt->veteran = 0.5 * GOV_VETERAN_MUSKETS * 5.0 / GOV_VETERAN_TURNS; /* Military's muskets 5 */
       break;
     default:
       break;
@@ -935,6 +954,13 @@ static const int k_gov_politics[] = {
   COLONY_BUILDING_TOWN_HALL_2, COLONY_BUILDING_TOWN_HALL_3, COLONY_BUILDING_CATHEDRAL,
   COLONY_BUILDING_LUMBER_MILL, COLONY_BUILDING_WAREHOUSE, GOV_END,
 };
+/* No Stockade: once built, the colony can no longer be abandoned. */
+static const int k_gov_balanced[] = {
+  COLONY_BUILDING_DOCKS, COLONY_BUILDING_LUMBER_MILL, COLONY_BUILDING_WAREHOUSE, COLONY_BUILDING_PRINTING_PRESS,
+  COLONY_BUILDING_SCHOOLHOUSE, COLONY_BUILDING_STABLE, COLONY_BUILDING_BLACKSMITHS_SHOP, COLONY_BUILDING_NEWSPAPER,
+  COLONY_BUILDING_CUSTOM_HOUSE, COLONY_BUILDING_CHURCH, COLONY_BUILDING_WAREHOUSE_EXPANSION, COLONY_BUILDING_ARMORY,
+  GOV_END,
+};
 
 /* Cash: every crop chain that pays, most valuable first, each with all its
  * tiers (house, shop, factory; the buildable list keeps out what is built or
@@ -1086,9 +1112,14 @@ static void gov_pick_project(const ColonizeWorld* w, ColonizeColony* col, int go
                     : gov == COLONY_GOVERNOR_CASH     ? k_gov_cash
                     : gov == COLONY_GOVERNOR_INDUSTRY ? k_gov_industry
                     : gov == COLONY_GOVERNOR_MILITARY ? k_gov_military
+                    : gov == COLONY_GOVERNOR_BALANCED ? k_gov_balanced
                                                       : k_gov_politics;
   for (int i = 0; list[i] != GOV_END && nw < 48; ++i) {
     want[nw++] = list[i];
+  }
+  /* Balanced: the crop chains after its own list. */
+  if (gov == COLONY_GOVERNOR_BALANCED) {
+    nw = gov_cash_chains(w, col, want, nw, 48);
   }
   /* After a unit completes, the next startable unit on the list goes first,
    * so Artillery and ships take turns rather than the first starving the rest;

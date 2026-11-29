@@ -448,7 +448,7 @@ static void turn_autobuy_tools(TurnProduceCtx* pc) {
                                : reports_cargo_display_name(COLONIZE_CARGO_TOOLS);
     char line[AI_POPUP_BAR_MSG_LEN];
     snprintf(line, sizeof(line), "%s %s %d %s %s %d.", colony->name,
-             turn_label("MODGOVERNOR", 8, ""), colony->stock[COLONIZE_CARGO_TOOLS] - tools_before,
+             turn_label("MODGOVERNOR", 9, ""), colony->stock[COLONIZE_CARGO_TOOLS] - tools_before,
              cargo_name, turn_label("MISC", 48, ""), gold_before - gold);
     ai_popup_enqueue_bar_sale(pc->ai_popups, line);
   }

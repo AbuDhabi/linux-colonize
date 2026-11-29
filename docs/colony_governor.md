@@ -2,7 +2,7 @@
 
 Port-only, `mods.colony_governor` (docs/settings.md), `colony_governor.c`.
 `ColonizeColony.governor` is a `ColonyGovernor` (none, Farming, Cash,
-Industry, Politics, Military), set from the colony screen's CHANGE button above the
+Industry, Politics, Military, Balanced), set from the colony screen's CHANGE button above the
 area view (`colony_screen_draw_governor`, `AI_POPUP_TAG_COLONY_GOVERNOR`) and
 saved in RTST record 18. `game_do_end_turn` runs
 `colony_governor_run_nation_w` for the human ending the turn, before the
@@ -59,7 +59,7 @@ to burn the last few lumber leaves once it is gone (human governors only; the
 AI's `colony_governor_seat_w` gets no popup). Hammers count while there is a
 project: fully up to its and the queue's remaining cost, half beyond (the
 surplus carries over, TB-57; none under `dos_buggy_behavior`). Every governor
-weights hammers (2, Industry 4), listed project or not. AI colonies
+weights hammers (2, Industry 4, Military and Balanced 3), listed project or not. AI colonies
 (`colony_governor_seat_w`, MOD_AI_IMPROVEMENTS) double that, and a building
 project that changes the seating (Docks with fishermen to seat, say) prices
 its hammers by the per-turn score gain of seating as if it stood, times 20
@@ -73,7 +73,7 @@ a quarter of it plus their own goods (horses always 1.5x the governor's food wei
 hammers, tools, muskets, ore, lumber and a bonus per added tool matched by an
 added musket (so blacksmiths feed a gunsmith rather than either working
 alone); tools and muskets past 100 in store (a hold) weigh only their sale
-share, and the bonus stops there, so the project's hammers come first; each musket from the one that ties the net tools added on loses its own weight, so the net tools stay ahead of the muskets; Politics bells and crosses (bells 1, Farming 0.75, Politics 6; crosses 0.5, Politics 5, 0 during the War of Independence, when Europe sends no immigrants), Military food 3.5 (growth, so horses 5.25), muskets, the tools and ore for them, hammers 3. Bells are weighted by SoL: x1.5 under
+share, and the bonus stops there, so the project's hammers come first; each musket from the one that ties the net tools added on loses its own weight, so the net tools stay ahead of the muskets; Politics bells and crosses (bells 1, Farming 0.75, Politics 6; crosses 0.5, Politics 5, 0 during the War of Independence, when Europe sends no immigrants), Military food 3.5 (growth, so horses 5.25), muskets, the tools and ore for them, hammers 3; Balanced, a blend, goods at three quarters of sale value (half for a human's colony; rum, cigars, cloth and coats in full for the improved AI, as for all), food 3 (horses 4.5), bells 1.5 (at 2 it seated three of four colonists in the Town Hall and ran a food deficit), crosses 1, hammers 3, tools and muskets 2 each (100 in store as Industry, with Industry's musket rule but no pairing bonus), ore 0.5. Bells are weighted by SoL: x1.5 under
 50%, x1 from 50%. At 100%, the 2 x pop a turn that keeps the colony there
 weigh x1.5; at less, SoL slipped to 99% and called the statesman back every
 other turn (seat churn only: the +2 latch holds down to 95%,
@@ -109,7 +109,7 @@ A field expert teacher (farmer, fisherman, ...) also scores his graduates'
 future surplus: his yield over a non-expert's on the best open plot for the
 job, at the governor's weight for it, times 2.5 (`GOV_TEACH_FUTURE`), while
 the colony has more such plots than experts (a fisherman needs the Docks). Under
-Military a Veteran Soldier teacher also scores his graduates as 50 muskets
+Military (Balanced: half) a Veteran Soldier teacher also scores his graduates as 50 muskets
 each over the College's six turns (`GOV_VETERAN_MUSKETS`, about 42 a turn),
 so a veteran with students teaches, and the College probe builds the College
 for him; a seated teacher is not moved while there
@@ -136,7 +136,7 @@ shop and factory, the Fur Trading Post included: a chain is worth the crop
 the colony grows now, or its best seatable plot if more, at the processed
 good's sale value, so a boycotted good with no Custom House drops out; Industry ends with Artillery and ships; Military puts Stockade, Armory, Fort, Stable, Fortress first, builds the
 Blacksmith's Shop and Iron Works for the musket line, and ends with Artillery
-and the Privateer, which like every ship needs a Shipyard).
+and the Privateer, which like every ship needs a Shipyard; Balanced lists Docks, Lumber Mill, Warehouse, Printing Press, Schoolhouse, Stable, Blacksmith's Shop, Newspaper, Custom House, Church, Warehouse Expansion, Armory, then Cash's crop chains, and never the Stockade, which stops the colony being abandoned).
 The first startable row is picked; with none, "(No Production)", and the
 hammers bank for a later turn. A unit project (Artillery, Wagon Train, ships)
 repeats after each unit; when one completes and no queued plan takes over,
