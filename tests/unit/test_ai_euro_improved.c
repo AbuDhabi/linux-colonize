@@ -147,7 +147,8 @@ static int case_pioneer_released(void) {
   return rc;
 }
 /* ai_improvements mod (2026-11-17 Dragoon founder gap): a colony under 4
- * colonists works for export; at 4 with no SoL it turns to Politics. */
+ * colonists works for export, or farms while its exports sit at the
+ * warehouse cap (#1954); at 4 with no SoL it turns to Politics. */
 static int case_colony_focus_small_cash(void) {
   ColonizeTurnContext ctx;
   memset(&ctx, 0, sizeof(ctx));
@@ -159,6 +160,30 @@ static int case_colony_focus_small_cash(void) {
     fprintf(stderr, "colony_focus: pop 2 focus %d, want Cash\n", ai_euro_colony_focus(&ctx, &col));
     rc = 1;
   }
+  /* #1954: furs at the warehouse cap nobody hauls away: Farming. */
+  col.stock[COLONIZE_CARGO_FURS] = 100;
+  if (ai_euro_colony_focus(&ctx, &col) != COLONY_GOVERNOR_FARMING) {
+    fprintf(stderr, "colony_focus: pop 2 furs 100 focus %d, want Farming\n", ai_euro_colony_focus(&ctx, &col));
+    rc = 1;
+  }
+  col.warehouse_level = 1;
+  if (ai_euro_colony_focus(&ctx, &col) != COLONY_GOVERNOR_CASH) {
+    fprintf(stderr, "colony_focus: furs 100 of 200 focus %d, want Cash\n", ai_euro_colony_focus(&ctx, &col));
+    rc = 1;
+  }
+  /* #1955: a colony short of defenders goes Military only from 8 colonists. */
+  col.stock[COLONIZE_CARGO_FURS] = 0;
+  col.ai_flags = COLONIZE_COLONY_AI_SHORT_DEFENDERS;
+  if (ai_euro_colony_focus(&ctx, &col) != COLONY_GOVERNOR_CASH) {
+    fprintf(stderr, "colony_focus: pop 2 short defenders focus %d, want Cash\n", ai_euro_colony_focus(&ctx, &col));
+    rc = 1;
+  }
+  col.population = 8;
+  if (ai_euro_colony_focus(&ctx, &col) != COLONY_GOVERNOR_MILITARY) {
+    fprintf(stderr, "colony_focus: pop 8 short defenders focus %d, want Military\n", ai_euro_colony_focus(&ctx, &col));
+    rc = 1;
+  }
+  col.ai_flags = 0;
   col.population = 4;
   if (ai_euro_colony_focus(&ctx, &col) != COLONY_GOVERNOR_POLITICS) {
     fprintf(stderr, "colony_focus: pop 4 focus %d, want Politics\n", ai_euro_colony_focus(&ctx, &col));

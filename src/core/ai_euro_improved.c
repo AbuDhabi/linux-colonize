@@ -752,16 +752,37 @@ bool ai_euro_improved_artillery_wanted(const ColonizeTurnContext* ctx, int natio
 
 /* ===== Colony focus ===== */
 
+/* #1954: an export good at its warehouse cap with no Custom House to sell it:
+ * nobody hauls it away, so more of it is wasted. */
+static bool ai_euro_colony_exports_stuck(const ColonizeTurnContext* ctx, const ColonizeColony* col) {
+  static const int sale[] = {
+    COLONIZE_CARGO_SUGAR, COLONIZE_CARGO_TOBACCO, COLONIZE_CARGO_COTTON, COLONIZE_CARGO_FURS, COLONIZE_CARGO_ORE,
+    COLONIZE_CARGO_SILVER, COLONIZE_CARGO_RUM, COLONIZE_CARGO_CIGARS, COLONIZE_CARGO_CLOTH, COLONIZE_CARGO_COATS,
+  };
+  const int ch_row = colonies_building_row(ctx->colonies, COLONY_BUILDING_CUSTOM_HOUSE);
+  if (ch_row >= 0 && ch_row < COLONIZE_BUILDING_TYPES_MAX && col->has_building[ch_row]) {
+    return false;
+  }
+  for (size_t k = 0; k < sizeof sale / sizeof sale[0]; ++k) {
+    if (col->stock[sale[k]] >= colonies_warehouse_capacity(ctx->colonies, col, sale[k])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* ponytail: flag-driven pick. A small colony works for export (Cash), not
  * growth (Farming): its crops pay for the hulls whose Europe goods buys bring
  * the muskets the 5952 equip arm needs for Soldier and Dragoon founders
  * (spec 7, 2026-11-17: TURN1 hulls 122 -> 144, Dragoon founders 4 -> 7). */
 int ai_euro_colony_focus(const ColonizeTurnContext* ctx, const ColonizeColony* col) {
-  if ((col->ai_flags & (COLONIZE_COLONY_AI_NEEDS_GARRISON | COLONIZE_COLONY_AI_SHORT_DEFENDERS)) != 0) {
-    return COLONY_GOVERNOR_MILITARY;
-  }
   const ColonizeCol1Save* col1 = ctx->col1_ok ? ctx->col1 : NULL;
   const int pop = colonies_headcount(col);
+  /* #1955: Military seats for muskets, walls and artillery; a colony under 8
+   * colonists has too few hands for it to pay. */
+  if (pop >= 8 && (col->ai_flags & (COLONIZE_COLONY_AI_NEEDS_GARRISON | COLONIZE_COLONY_AI_SHORT_DEFENDERS)) != 0) {
+    return COLONY_GOVERNOR_MILITARY;
+  }
   const int sol = colony_prod_sol_percent(col1, col);
   const int tories = (pop * (100 - sol)) / 100;
   const int thresh = 6 + (col1 ? (int)col1->head.difficulty : 0); /* the F4 mirror */
@@ -771,11 +792,14 @@ int ai_euro_colony_focus(const ColonizeTurnContext* ctx, const ColonizeColony* c
   /* #1868: past 50% tax a small colony's exports pay little (pt7g t528, 75%:
    * ~20 Fur Traders on 2-5 furs a turn, food +3 a colony, no growth);
    * Farming there doubled the 24 small colonies' food surplus at equal
-   * bells. ponytail: the 50% line is a guess, not measured. */
-  if (pop < 4) {
+   * bells. ponytail: the 50% line is a guess, not measured. #1954: or when
+   * its exports sit at the warehouse cap (the AI rarely reaches 50%).
+   * #1956: Industry only from 8 colonists; smaller colonies work Cash or
+   * Farming. */
+  if (pop < 8) {
     const int tax = col1 && col->nation_id >= 0 && col->nation_id < 4
                       ? europe_tax_byte(col1->nation[col->nation_id].tax_rate) : 0;
-    return tax >= 50 ? COLONY_GOVERNOR_FARMING : COLONY_GOVERNOR_CASH;
+    return tax >= 50 || ai_euro_colony_exports_stuck(ctx, col) ? COLONY_GOVERNOR_FARMING : COLONY_GOVERNOR_CASH;
   }
   return COLONY_GOVERNOR_INDUSTRY;
 }
