@@ -257,6 +257,36 @@ static int ai_euro_supply_short_colonies(ColonizeTurnContext* ctx, int nation, i
   return n > aboard / lot ? n - aboard / lot : 0;
 }
 
+/* #1933: the craft occupation that consumes raw cargo g, or -1. */
+static int ai_euro_cargo_consumer_job(int g) {
+  switch (g) {
+    case COLONIZE_CARGO_SUGAR: return COLONIZE_PROF_DISTILLER;
+    case COLONIZE_CARGO_TOBACCO: return COLONIZE_PROF_TOBACCONIST;
+    case COLONIZE_CARGO_COTTON: return COLONIZE_PROF_WEAVER;
+    case COLONIZE_CARGO_FURS: return COLONIZE_PROF_FUR_TRADER;
+    case COLONIZE_CARGO_LUMBER: return COLONIZE_PROF_CARPENTER;
+    case COLONIZE_CARGO_ORE: return COLONIZE_PROF_BLACKSMITH;
+    default: return -1;
+  }
+}
+
+/* MOD_AI_IMPROVEMENTS #1933 (not DOS): colony c has a use for `amt` of g
+ * (tools and muskets keep their own #1883/#1924 test). Food always; Horses
+ * and Trade Goods (DOS delivery cargo) while they fit the warehouse; a raw
+ * good only while a worker there processes it and it fits. Finished goods
+ * and Silver are for sale, never wanted. */
+static bool ai_euro_colony_wants_cargo(ColonizeTurnContext* ctx, const ColonizeColony* c, int g, int amt) {
+  const bool fits = (int)c->stock[g] + amt <= colonies_warehouse_capacity(ctx->colonies, c, g);
+  if (g == COLONIZE_CARGO_FOOD) {
+    return true;
+  }
+  if (g == COLONIZE_CARGO_HORSES || g == COLONIZE_CARGO_TRADE_GOODS) {
+    return fits;
+  }
+  const int job = ai_euro_cargo_consumer_job(g);
+  return job >= 0 && fits && colonies_occupation_worker_count(ctx->colonies, c, job, -1) > 0;
+}
+
 int ai_euro_tools_short_colonies(ColonizeTurnContext* ctx, int nation) {
   return ai_euro_supply_short_colonies(ctx, nation, COLONIZE_CARGO_TOOLS, 100);
 }
@@ -1227,11 +1257,18 @@ static int ai_euro_20e6_ship_berth_arrival(
      * overflowed its warehouse while twelve colonies had none). */
     const bool keep_muskets = ai_euro_colony_muskets_short(ctx, nation_id, c) == 0 &&
                               ai_euro_supply_wanted_elsewhere(ctx, nation_id, c, COLONIZE_CARGO_MUSKETS);
+    /* #1933: other cargo stays aboard unless this colony wants it (discard
+     * t72: Quebec's 96 Rum, loaded for Europe, went ashore with a tools drop
+     * at Guadeloupe and 22 spoiled). */
+    const bool improved = ai_euro_improved(ctx, nation_id);
     int hold = -1;
     for (int h = 0; h < units_goods_hold_count(ctx->units, ship->id); ++h) {
-      if (units_hold_amount(ctx->units, ship->id, h) > 0 &&
-          !(keep_tools && ship->hold_goods_type[h] == COLONIZE_CARGO_TOOLS) &&
-          !(keep_muskets && ship->hold_goods_type[h] == COLONIZE_CARGO_MUSKETS)) {
+      const int hg = ship->hold_goods_type[h];
+      const int amt = units_hold_amount(ctx->units, ship->id, h);
+      if (amt > 0 && !(keep_tools && hg == COLONIZE_CARGO_TOOLS) &&
+          !(keep_muskets && hg == COLONIZE_CARGO_MUSKETS) &&
+          !(improved && hg != COLONIZE_CARGO_TOOLS && hg != COLONIZE_CARGO_MUSKETS &&
+            !ai_euro_colony_wants_cargo(ctx, c, hg, amt))) {
         hold = h;
         break;
       }

@@ -5436,7 +5436,57 @@ static int unit_improved_berth_routes_muskets_to_short_colony(void) {
   return rc;
 }
 
+/* #1933: an improved hull keeps sale cargo the berth has no use for (discard
+ * t72: Quebec's Rum went ashore at Guadeloupe and spoiled) but still lands
+ * Food, and the freed hold may load the berth's own Rum; with the mod off DOS
+ * dumps both. */
+static int unit_improved_berth_keeps_unwanted_cargo(void) {
+  const int nation = 1;
+  for (int improved = 0; improved < 2; ++improved) {
+    Fixture f;
+    if (fixture_init(&f, nation) != 0) {
+      return 1;
+    }
+    mods_campaign_set(improved ? 1u << MOD_AI_IMPROVEMENTS : 0u);
+    improved_two_colonies(&f, nation);
+    ColonizeColony* berth = &f.colonies.colonies[0];
+    berth->stock[COLONIZE_CARGO_RUM] = 26;
+    const int ship_id = units_spawn(&f.units, 2, 11, 4);
+    ColonizeUnit* ship = units_get(&f.units, ship_id);
+    int rc = 0;
+    if (!ship || units_load_goods(&f.units, ship_id, COLONIZE_CARGO_RUM, 96) <= 0 ||
+        units_load_goods(&f.units, ship_id, COLONIZE_CARGO_FOOD, 50) <= 0) {
+      rc = fail("spawn and load ship");
+    } else {
+      ship->nation_id = nation;
+      ship->moves = 4 * UNITS_MP_PER_TILE;
+      ai_euro_dispatcher_turn(&f.ctx, nation);
+      /* Mod off, the load matrix re-loads the dumped Rum, so only the
+       * Food landing and the Rum total pin the dump there. */
+      const int rum = berth->stock[COLONIZE_CARGO_RUM];
+      const int food = berth->stock[COLONIZE_CARGO_FOOD];
+      int aboard = 0;
+      ship = units_get(&f.units, ship_id);
+      for (int h = 0; ship && h < units_goods_hold_count(&f.units, ship_id); ++h) {
+        aboard += ship->hold_goods_type[h] == COLONIZE_CARGO_RUM ? units_hold_amount(&f.units, ship_id, h) : 0;
+      }
+      if (food != 50 || rum + aboard != 122 || (improved && aboard < 96)) {
+        fprintf(stderr, "improved %d: berth rum %d aboard %d food %d\n", improved, rum, aboard, food);
+        rc = fail(improved ? "improved hull dumped Rum the berth has no use for"
+                           : "mod off must keep the DOS dump of every hold");
+      }
+    }
+    mods_campaign_set(0);
+    fixture_free(&f);
+    if (rc) {
+      return rc;
+    }
+  }
+  return 0;
+}
+
 static const TestCase k_cases[] = {
+    {"unit_improved_berth_keeps_unwanted_cargo", unit_improved_berth_keeps_unwanted_cargo},
     {"unit_improved_dock_demand_collects_exports", unit_improved_dock_demand_collects_exports},
     {"unit_improved_berth_routes_muskets_to_short_colony", unit_improved_berth_routes_muskets_to_short_colony},
     {"unit_13b0_treaty_cancel_popup_mod", unit_13b0_treaty_cancel_popup_mod},
