@@ -623,7 +623,10 @@ int ai_euro_20e6_load_pick(
           term = 0;
         }
       }
-    } else {
+    } else if (!(improved && ai_euro_cargo_consumer_job(g) >= 0)) {
+      /* MOD_AI_IMPROVEMENTS #1934: a raw good at the cap is not doubled; it
+       * can be processed anywhere, so price alone ranks it (discard t124:
+       * Quebec's 100 furs outscored 77 Rum and left its fur trader idle). */
       term = term << 1;
     }
     if (g == COLONIZE_CARGO_LUMBER) {

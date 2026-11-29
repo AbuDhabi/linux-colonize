@@ -5485,7 +5485,35 @@ static int unit_improved_berth_keeps_unwanted_cargo(void) {
   return 0;
 }
 
+/* #1934: furs at the warehouse cap are not doubled for an improved hull, so
+ * Rum (price byte 10 x 77) beats furs (5 x 100); DOS doubles them (1000). */
+static int unit_improved_load_pick_no_raw_cap_double(void) {
+  const int nation = 1;
+  for (int improved = 0; improved < 2; ++improved) {
+    Fixture f;
+    if (fixture_init(&f, nation) != 0) {
+      return 1;
+    }
+    mods_campaign_set(improved ? 1u << MOD_AI_IMPROVEMENTS : 0u);
+    improved_two_colonies(&f, nation);
+    ColonizeColony* c = &f.colonies.colonies[0];
+    c->stock[COLONIZE_CARGO_FURS] = 100;
+    c->stock[COLONIZE_CARGO_RUM] = 77;
+    f.col1.nation[nation].trade.euro_price[COLONIZE_CARGO_FURS] = 6;
+    f.col1.nation[nation].trade.euro_price[COLONIZE_CARGO_RUM] = 11;
+    const int g = ai_euro_20e6_load_pick(&f.ctx, c, nation, 1);
+    mods_campaign_set(0);
+    fixture_free(&f);
+    if (g != (improved ? COLONIZE_CARGO_RUM : COLONIZE_CARGO_FURS)) {
+      fprintf(stderr, "improved %d: picked %d\n", improved, g);
+      return fail("load pick cap doubling");
+    }
+  }
+  return 0;
+}
+
 static const TestCase k_cases[] = {
+    {"unit_improved_load_pick_no_raw_cap_double", unit_improved_load_pick_no_raw_cap_double},
     {"unit_improved_berth_keeps_unwanted_cargo", unit_improved_berth_keeps_unwanted_cargo},
     {"unit_improved_dock_demand_collects_exports", unit_improved_dock_demand_collects_exports},
     {"unit_improved_berth_routes_muskets_to_short_colony", unit_improved_berth_routes_muskets_to_short_colony},

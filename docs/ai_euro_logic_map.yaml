@@ -625,9 +625,10 @@ graphs:
       - id: load
         kind: step
         label: LOAD matrix — one cargo per free hold; latch source colony in +0x314a
-        fn: ai_euro_expand.c:ai_euro_20e6_load_pick
+        fn: ai_euro_ship.c:ai_euro_20e6_load_pick
         dos: raw 3059-3134 (iStack_34 = ship-vs-wagon)
         status: dos
+        note: MOD_AI_IMPROVEMENTS leaves Horses home, ships tools/muskets surplus (#1867) and does not double a craft input at the cap (#1934).
       - id: board_marks
         kind: step
         label: Passenger-board MARK scan — armed / Pioneer members get act_state 1, hold budget debited
