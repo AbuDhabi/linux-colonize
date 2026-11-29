@@ -799,12 +799,7 @@ int ai_euro_colony_focus(const ColonizeTurnContext* ctx, const ColonizeColony* c
   if (pop < 8) {
     const int tax = col1 && col->nation_id >= 0 && col->nation_id < 4
                       ? europe_tax_byte(col1->nation[col->nation_id].tax_rate) : 0;
-    if (tax >= 50 || ai_euro_colony_exports_stuck(ctx, col)) {
-      return COLONY_GOVERNOR_FARMING;
-    }
-    /* #1957: a colony of 4-7 grows into a town (Docks, Lumber Mill,
-     * Schoolhouse) on the Balanced blend, not on crops alone. */
-    return pop >= 4 ? COLONY_GOVERNOR_BALANCED : COLONY_GOVERNOR_CASH;
+    return tax >= 50 || ai_euro_colony_exports_stuck(ctx, col) ? COLONY_GOVERNOR_FARMING : COLONY_GOVERNOR_CASH;
   }
   return COLONY_GOVERNOR_INDUSTRY;
 }
