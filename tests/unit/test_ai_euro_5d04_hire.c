@@ -1541,10 +1541,22 @@ static int improved_dragoon_buy_takes_cheapest_expert(void) {
                           UNITS_JOB_SCOUT);
 }
 
-/* #1944/#1945: an improved nation buys a random dock recruit instead of an
- * expert dearer than two recruits bought in turn plus an eighth. Discoverer,
- * no crosses: 140 then 160, x 9/8 = 337; a 1100 Farmer loses to it, a 300
- * expert does not; the buy counts toward the next price. */
+static int dock_units_with(const Fixture* f, int nation, int prof) {
+  int n = 0;
+  for (int i = 0; i < COLONIZE_UNITS_MAX; ++i) {
+    const ColonizeUnit* u = &f->units.units[i];
+    n += u->active && u->nation_id == nation && u->profession == prof &&
+         !units_is_sea((ColonizeUnitPool*)&f->units, u->id);
+  }
+  return n;
+}
+
+/* #1944/#1945/#1946: an improved nation about to train an expert recruits
+ * him from the pool when a slot holds him for less; otherwise, when two
+ * recruits bought in turn plus an eighth cost less (Discoverer, no crosses:
+ * 140 then 160, x 9/8 = 337), it recruits twice in place of that training,
+ * the slot of most use first, and again at the next training (180, 200);
+ * each buy counts toward the price (Viceroy after 10 recruits: 120, 126). */
 static int improved_recruit_instead_of_dear_expert(void) {
   const int nation = 1;
   Fixture f;
@@ -1553,30 +1565,56 @@ static int improved_recruit_instead_of_dear_expert(void) {
   }
   f.col1.player[nation].control = 1;
   mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  ColonizeCol1Nation* nat = &f.col1.nation[nation];
   int rc = 0;
-  if (ai_euro_improved_recruit_instead(&f.ctx, nation, 300, 0) != -1) {
-    rc = fail("a 300 expert lost to a 140 recruit");
+  if (ai_euro_improved_recruit_instead(&f.ctx, nation, COLONIZE_PROF_FARMER, 300, 0) != -1) {
+    rc = fail("a 300 expert lost to 140 + 160 recruits");
   }
-  const uint32_t gold = f.col1.nation[nation].gold;
-  if (rc == 0 && (ai_euro_improved_recruit_instead(&f.ctx, nation, 1100, 0) != 1 ||
-                  f.col1.nation[nation].gold != gold - 140 || europe_land_unit_count(&f, nation) != 1)) {
-    fprintf(stderr, "gold %u -> %u, dock %d\n", (unsigned)gold, (unsigned)f.col1.nation[nation].gold,
-            europe_land_unit_count(&f, nation));
-    rc = fail("a 1100 expert did not give way to a 140 recruit");
+  uint32_t gold = nat->gold;
+  if (rc == 0 && (ai_euro_improved_recruit_instead(&f.ctx, nation, COLONIZE_PROF_FARMER, 1100, 0) != 2 ||
+                  nat->gold != gold - 300 || europe_land_unit_count(&f, nation) != 2 ||
+                  nat->recruit_count != 2)) {
+    fprintf(stderr, "gold %u -> %u, dock %d, count %d\n", (unsigned)gold, (unsigned)nat->gold,
+            europe_land_unit_count(&f, nation), nat->recruit_count);
+    rc = fail("a 1100 expert did not give way to two recruits at 140 and 160");
   }
-  if (rc == 0 && f.col1.nation[nation].recruit_count != 1) {
-    rc = fail("the recruit was not counted toward the next price");
+  gold = nat->gold;
+  if (rc == 0 && (ai_euro_improved_recruit_instead(&f.ctx, nation, COLONIZE_PROF_FARMER, 1100, 0) != 2 ||
+                  nat->gold != gold - 380)) {
+    rc = fail("the next training was not replaced by two more recruits at 180 and 200");
   }
-  /* Viceroy after 10 recruits: 60 + 6 x 10 */
+  nat->gold = 1000;
+  nat->recruit[1] = COLONIZE_PROF_FARMER;
+  const int farmers = dock_units_with(&f, nation, COLONIZE_PROF_FARMER);
+  gold = nat->gold;
+  if (rc == 0 && (ai_euro_improved_recruit_instead(&f.ctx, nation, COLONIZE_PROF_FARMER, 1100, 0) != 1 ||
+                  nat->gold != gold - 220 || dock_units_with(&f, nation, COLONIZE_PROF_FARMER) != farmers + 1)) {
+    rc = fail("the wanted Farmer in the pool was not recruited for 220");
+  }
+  if (rc == 0 && ai_euro_improved_recruit_instead(&f.ctx, nation, COLONIZE_PROF_FARMER, 2000, (long)nat->gold) != 0) {
+    rc = fail("recruited past the purse keep");
+  }
+  nat->recruit[0] = COLONIZE_PROF_CRIMINAL;
+  nat->recruit[1] = COLONIZE_PROF_INDENTURED;
+  nat->recruit[2] = COLONIZE_PROF_FUR_TRADER;
+  nat->gold = 1000;
+  const int furs = dock_units_with(&f, nation, COLONIZE_PROF_FUR_TRADER);
+  const int crims = dock_units_with(&f, nation, COLONIZE_PROF_CRIMINAL);
+  if (rc == 0 && (ai_euro_improved_recruit_instead(&f.ctx, nation, COLONIZE_PROF_STATESMAN, 1900, 0) != 2 ||
+                  dock_units_with(&f, nation, COLONIZE_PROF_FUR_TRADER) < furs + 1 ||
+                  dock_units_with(&f, nation, COLONIZE_PROF_CRIMINAL) != crims)) {
+    rc = fail("the pair did not take the Fur Trader first, or took the Criminal");
+  }
   f.col1.head.difficulty = 4;
-  f.col1.nation[nation].recruit_count = 10;
-  const uint32_t gold2 = f.col1.nation[nation].gold;
-  if (rc == 0 && (ai_euro_improved_recruit_instead(&f.ctx, nation, 1100, 0) != 1 ||
-                  f.col1.nation[nation].gold != gold2 - 120)) {
-    rc = fail("Viceroy recruit 11 not priced 120");
+  nat->recruit_count = 10;
+  nat->gold = 1000;
+  for (int j = 0; j < 3; ++j) {
+    nat->recruit[j] = UNITS_JOB_NONE; /* no Farmer left in the pool to take outright */
   }
-  if (rc == 0 && ai_euro_improved_recruit_instead(&f.ctx, nation, 1100, 900) != 0) {
-    rc = fail("recruit bought past the purse keep");
+  gold = nat->gold;
+  if (rc == 0 && (ai_euro_improved_recruit_instead(&f.ctx, nation, COLONIZE_PROF_FARMER, 1100, 0) != 2 ||
+                  nat->gold != gold - 246)) {
+    rc = fail("Viceroy recruits 11 and 12 not priced 120 and 126");
   }
   mods_campaign_set(0);
   fixture_free(&f);

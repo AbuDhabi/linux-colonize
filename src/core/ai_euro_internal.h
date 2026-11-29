@@ -796,14 +796,20 @@ int ai_euro_pioneer_act(ColonizeTurnContext* ctx, ColonizeUnit* u, int nation_id
 int ai_euro_europe_train_expert(ColonizeTurnContext* ctx, int nation, int profession);
 /* #1908: improved purse above 10k trains needed experts, else founders. */
 int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation);
-/* MOD_AI_IMPROVEMENTS #1944 (ai_euro_europe.c): before an improved nation
- * trains an expert at `expert_price`, buy a random dock recruit instead when
- * that is the cheaper way to the same use: the expert is worth the cost of
- * two recruits bought in turn (the second after the first spends crosses),
- * plus an eighth.
- * -1: train the expert; 1: a recruit was bought; 0: a recruit is the better
- * buy but the purse past `keep` (or the unit cap) does not allow it. */
-int ai_euro_improved_recruit_instead(ColonizeTurnContext* ctx, int nation_id, long expert_price, long keep);
+/* #1908/#1946 (ai_euro_colony_jobs.c): for @JOB 0..18 (to Teacher), need[job] = colonists working @JOB
+ * `job` without its skill, have[job] = colonist units of that skill outside
+ * colonies; returns the colonist units outside colonies. */
+int ai_euro_improved_job_need(const ColonizeTurnContext* ctx, int nation, int need[19], int have[19]);
+/* MOD_AI_IMPROVEMENTS #1944/#1946 (ai_euro_europe.c): before an improved
+ * nation trains `profession` at `expert_price`, it recruits that expert from
+ * the pool when a slot holds him for less; otherwise, when two recruits
+ * bought in turn (plus an eighth) cost less than the expert, it recruits
+ * twice in place of that one training, each time the slot of most use.
+ * Returns the recruits bought, -1 to train the expert, 0 when recruiting is
+ * the better buy but the purse past `keep` or the unit cap do not allow it. */
+int ai_euro_improved_recruit_instead(
+  ColonizeTurnContext* ctx, int nation_id, int profession, long expert_price, long keep
+);
 
 /* MOD_AI_IMPROVEMENTS 4.8: the governor focus (ColonyGovernor) an AI
  * colony is seated with this tick. */

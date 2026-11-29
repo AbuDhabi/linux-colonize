@@ -3564,7 +3564,7 @@ COLONIZE_INTERNAL void ai_euro_5952_specialist_arms(
      * (R3). One waiting expert of a kind at a time. */
     const int price = ai_euro_5952_job_price(trained);
     /* #1944: recruits instead when cheaper for the same use */
-    if (price != INT_MIN && ai_euro_improved_recruit_instead(ctx, nation, price, 0) < 0 &&
+    if (price != INT_MIN && ai_euro_improved_recruit_instead(ctx, nation, trained, price, 0) < 0 &&
         ai_euro_gold_free(ctx, nation) >= price && ai_euro_europe_train_expert(ctx, nation, trained)) {
       europe_nation_gold_add(ctx->europe, ctx->col1, nation, -(long)price);
     }
@@ -3598,12 +3598,15 @@ COLONIZE_INTERNAL void ai_euro_5952_specialist_arms(
  * first) while under AI_EURO_SURPLUS_FOUNDERS spare colonists. Only @JOB
  * rows with a dock price train. Returns how many were trained.
  */
-int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation) {
-  if (!ctx || !ctx->units || !ctx->colonies || !ctx->col1_ok || !ctx->col1 ||
-      ctx->col1->head.game_options.woi != 0 || !ai_euro_improved(ctx, nation)) {
+int ai_euro_improved_job_need(
+  const ColonizeTurnContext* ctx, int nation, int need[COLONIZE_PROF_TEACHER + 1],
+  int have[COLONIZE_PROF_TEACHER + 1]
+) {
+  memset(need, 0, sizeof(int) * (COLONIZE_PROF_TEACHER + 1));
+  memset(have, 0, sizeof(int) * (COLONIZE_PROF_TEACHER + 1));
+  if (!ctx || !ctx->units || !ctx->colonies) {
     return 0;
   }
-  int need[COLONIZE_PROF_TEACHER + 1] = {0};
   for (int i = 0; i < COLONIZE_COLONIES_MAX; ++i) {
     const ColonizeColony* col = &ctx->colonies->colonies[i];
     if (!col->active || col->nation_id != nation) {
@@ -3616,7 +3619,6 @@ int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation) {
       }
     }
   }
-  int have[COLONIZE_PROF_TEACHER + 1] = {0};
   int spare = 0;
   for (int i = 0; i < units_slot_end(ctx->units); ++i) {
     const ColonizeUnit* u = &ctx->units->units[i];
@@ -3629,6 +3631,17 @@ int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation) {
       have[u->profession]++;
     }
   }
+  return spare;
+}
+
+int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation) {
+  if (!ctx || !ctx->units || !ctx->colonies || !ctx->col1_ok || !ctx->col1 ||
+      ctx->col1->head.game_options.woi != 0 || !ai_euro_improved(ctx, nation)) {
+    return 0;
+  }
+  int need[COLONIZE_PROF_TEACHER + 1];
+  int have[COLONIZE_PROF_TEACHER + 1];
+  int spare = ai_euro_improved_job_need(ctx, nation, need, have);
   static const int k_founders[] = {
     COLONIZE_PROF_FARMER, COLONIZE_PROF_FISHERMAN, COLONIZE_PROF_LUMBERJACK, COLONIZE_PROF_CARPENTER
   };
@@ -3654,19 +3667,22 @@ int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation) {
       break;
     }
     const long price = ai_euro_5952_job_price(pick);
-    /* #1944: a random dock recruit when that is the cheaper way to the job */
-    const int recruited = ai_euro_improved_recruit_instead(ctx, nation, price, AI_EURO_SURPLUS_KEEP);
+    /* #1944/#1946: dock recruits when that is the cheaper way to the job */
+    const int recruited = ai_euro_improved_recruit_instead(ctx, nation, pick, price, AI_EURO_SURPLUS_KEEP);
     if (recruited == 0) {
       break;
     }
-    if (recruited < 0) {
-      if (ai_euro_gold_free(ctx, nation) - price < AI_EURO_SURPLUS_KEEP ||
-          !ai_euro_europe_train_expert(ctx, nation, pick)) {
-        break;
-      }
-      europe_nation_gold_add(ctx->europe, ctx->col1, nation, -price);
-      have[pick]++;
+    if (recruited > 0) {
+      spare = ai_euro_improved_job_need(ctx, nation, need, have);
+      trained += recruited;
+      continue;
     }
+    if (ai_euro_gold_free(ctx, nation) - price < AI_EURO_SURPLUS_KEEP ||
+        !ai_euro_europe_train_expert(ctx, nation, pick)) {
+      break;
+    }
+    europe_nation_gold_add(ctx->europe, ctx->col1, nation, -price);
+    have[pick]++;
     spare++;
     trained++;
   }

@@ -2038,7 +2038,34 @@ static long ai_euro_improved_recruit_price(const ColonizeTurnContext* ctx, const
   return ai_euro_improved_recruit_passage(nat, (int)ctx->col1->head.difficulty);
 }
 
-int ai_euro_improved_recruit_instead(ColonizeTurnContext* ctx, int nation_id, long expert_price, long keep) {
+/* #1946: how much use a pool slot's recruit is: an expert for a job colonists
+ * work without the skill (more for more), then any other expert, a Free
+ * Colonist, a Servant, a Criminal. */
+static int ai_euro_improved_recruit_use(int prof, const int* need, const int* have) {
+  if (prof >= 0 && prof <= COLONIZE_PROF_TEACHER && need[prof] > have[prof]) {
+    return 10 + need[prof] - have[prof];
+  }
+  if (ai_euro_5952_job_is_expert(prof)) {
+    return 3;
+  }
+  return prof == COLONIZE_PROF_INDENTURED ? 1 : prof == COLONIZE_PROF_CRIMINAL ? 0 : 2;
+}
+
+/* Recruit pool slot `slot` at `price`; 1 when the unit was made. */
+static int ai_euro_improved_recruit_slot(ColonizeTurnContext* ctx, int nation_id, int slot, long price) {
+  ColonizeCol1Nation* nat = &ctx->col1->nation[nation_id];
+  if (ai_euro_5d04_cb_dock_pop_candidate(nat->recruit[slot]) < 0) {
+    return 0;
+  }
+  europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -price);
+  ai_euro_recruit_spend_crosses(nat);
+  (void)ai_euro_5d04_refill_pool_slot(slot);
+  return 1;
+}
+
+int ai_euro_improved_recruit_instead(
+  ColonizeTurnContext* ctx, int nation_id, int profession, long expert_price, long keep
+) {
   if (!ctx || !ctx->col1_ok || !ctx->col1 || !ctx->units || nation_id < 0 || nation_id > 3) {
     return -1;
   }
@@ -2047,31 +2074,58 @@ int ai_euro_improved_recruit_instead(ColonizeTurnContext* ctx, int nation_id, lo
   const int saved_nation = ai_euro_s_5d04_nation;
   ai_euro_s_5d04_ctx = ctx;
   ai_euro_s_5d04_nation = nation_id;
+  int result = -1;
   const long price = ai_euro_improved_recruit_price(ctx, nat);
-  /* The second recruit pays what the first leaves: one more bought, the
-   * crosses spent. The expert's worth is the pair's cost, plus an eighth. */
-  ColonizeCol1Nation after = *nat;
-  ai_euro_recruit_spend_crosses(&after);
-  if (after.recruit_count < 180) {
-    after.recruit_count++;
+  int wanted = -1;
+  for (int j = 0; j < 3 && price > 0 && price < expert_price; ++j) {
+    if (nat->recruit[j] == profession) {
+      wanted = j;
+    }
   }
-  const long pair = price + ai_euro_improved_recruit_price(ctx, &after);
-  if (price <= 0 || expert_price * 8 <= pair * AI_EURO_EXPERT_RECRUITS_X4 ||
-      ai_euro_gold_free(ctx, nation_id) - price < keep) {
-    ai_euro_s_5d04_ctx = saved_ctx;
-    ai_euro_s_5d04_nation = saved_nation;
-    return price <= 0 || expert_price * 8 <= pair * AI_EURO_EXPERT_RECRUITS_X4 ? -1 : 0;
-  }
-  const int slot = dos_rng_range(ctx->rng, 0, 2);
-  const int cand = ai_euro_5d04_cb_dock_pop_candidate(nat->recruit[slot]);
-  if (cand >= 0) {
-    europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -price);
-    ai_euro_recruit_spend_crosses(nat);
-    (void)ai_euro_5d04_refill_pool_slot(slot);
+  if (wanted >= 0) {
+    /* The expert wanted is in the pool for less than his training. */
+    result = ai_euro_gold_free(ctx, nation_id) - price >= keep
+               ? ai_euro_improved_recruit_slot(ctx, nation_id, wanted, price) : 0;
+  } else if (price > 0) {
+    /* The second recruit pays what the first leaves: one more bought, the
+     * crosses spent. The expert's worth is the pair's cost, plus an eighth. */
+    ColonizeCol1Nation after = *nat;
+    ai_euro_recruit_spend_crosses(&after);
+    if (after.recruit_count < 180) {
+      after.recruit_count++;
+    }
+    const long pair = price + ai_euro_improved_recruit_price(ctx, &after);
+    if (expert_price * 8 > pair * AI_EURO_EXPERT_RECRUITS_X4) {
+      int need[COLONIZE_PROF_TEACHER + 1];
+      int have[COLONIZE_PROF_TEACHER + 1];
+      (void)ai_euro_improved_job_need(ctx, nation_id, need, have);
+      result = 0;
+      while (result < 2) {
+        const long p = ai_euro_improved_recruit_price(ctx, nat);
+        if (ai_euro_gold_free(ctx, nation_id) - p < keep) {
+          break;
+        }
+        int slot = 0;
+        for (int j = 1; j < 3; ++j) {
+          if (ai_euro_improved_recruit_use(nat->recruit[j], need, have) >
+              ai_euro_improved_recruit_use(nat->recruit[slot], need, have)) {
+            slot = j;
+          }
+        }
+        const int prof = nat->recruit[slot];
+        if (!ai_euro_improved_recruit_slot(ctx, nation_id, slot, p)) {
+          break;
+        }
+        if (prof >= 0 && prof <= COLONIZE_PROF_TEACHER) {
+          have[prof]++;
+        }
+        result++;
+      }
+    }
   }
   ai_euro_s_5d04_ctx = saved_ctx;
   ai_euro_s_5d04_nation = saved_nation;
-  return cand >= 0 ? 1 : 0;
+  return result;
 }
 
 /*
