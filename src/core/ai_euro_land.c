@@ -243,6 +243,26 @@ static uint8_t ai_euro_improved_plot_action(
   return (no_road && ai_euro_improved_road_pays(cls_p, job)) ? PIONEER_PLAN_ROAD : 0;
 }
 
+/* MOD_AI_IMPROVEMENTS #1936 (not DOS): ring plots already plowed or roaded,
+ * or with a Pioneer job posted. A cleared forest leaves no mark (the clear
+ * only rewrites the terrain type), so it counts once it is plowed; a road
+ * the inter-colony connect laid across the ring counts too. */
+static int ai_euro_improved_plot_count(const ColonizeTurnContext* ctx, const ColonizeColony* col, int ring) {
+  int n = 0;
+  for (int ti = 0; ti < ring; ++ti) {
+    int dx = 0;
+    int dy = 0;
+    if (!colonies_field_tile_delta(ti, &dx, &dy)) {
+      continue;
+    }
+    const int tx = col->x + dx;
+    const int ty = col->y + dy;
+    n += map_tile_is_plowed(ctx->map, tx, ty) || ai_euro_5952_tile_road_or_settlement(ctx->map, tx, ty) != 0 ||
+         ai_euro_pjob_listed(col->nation_id, tx, ty);
+  }
+  return n;
+}
+
 /*
  * The colony DS:0x8542 holds after a phantom Pioneer's road (TB-14): FUN_479b_0526
  * rebinds it to the colony nearest the road of ANY nation (FUN_281f_0614 filter
@@ -334,6 +354,9 @@ void ai_euro_5952_improve_best_plot(
   const int presence = ai_euro_20e6_presence_95f2(ctx, nation, colony_cid);
   const long purse = ai_euro_gold_free(ctx, nation); /* #1917 */
   const int ring = colonies_work_plot_count(ctx->colonies, col);
+  if (improved && ai_euro_improved_plot_count(ctx, col, ring) >= (int)col->population) {
+    return; /* #1936: no more improved or planned plots than colonists */
+  }
   int best = -1;      /* local_16e, signed */
   int best_plot = -1; /* local_34 */
   for (int step = 0; step < ring; ++step) {

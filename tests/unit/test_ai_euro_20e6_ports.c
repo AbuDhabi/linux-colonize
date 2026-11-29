@@ -1061,6 +1061,51 @@ static int improve_gate_reads_tools_latch(void) {
   return 0;
 }
 
+/* #1936: an improved colony posts no Pioneer job once its ring holds as many
+ * plowed, roaded or posted plots as it has colonists. */
+static int improved_plot_cap_is_population(void) {
+  Fixture f;
+  if (fixture_init(&f, 1) != 0) {
+    return 1;
+  }
+  for (size_t i = 0; i < f.map.tile_count; ++i) {
+    f.map.terrain[i] = 3;
+    f.map.layer3[i] = 0xf1;
+    f.map.seen[i] = 0xff;
+  }
+  ColonizeColony* col = fx_colony_add(&f.colonies, 1, 8, 8, 3);
+  col->ai_flags |= COLONIZE_COLONY_AI_WANTS_PIONEER_WORK;
+  f.col1.player[1].control = 1;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  ai_euro_pjob_reset();
+  map_tile_set_plowed(&f.map, 7, 7, true);
+  map_tile_set_road(&f.map, 9, 9, true);
+  int owner = -1;
+  int plot = -1;
+  ai_euro_5952_improve_best_plot(&f.ctx, col, &owner, &plot);
+  int posted = 0;
+  for (int y = 7; y <= 9; ++y) {
+    for (int x = 7; x <= 9; ++x) {
+      posted += ai_euro_pjob_listed(1, x, y);
+    }
+  }
+  int rc = posted == 1 ? 0 : fail("two improved plots, pop 3: one job expected");
+  ai_euro_5952_improve_best_plot(&f.ctx, col, &owner, &plot);
+  posted = 0;
+  for (int y = 7; y <= 9; ++y) {
+    for (int x = 7; x <= 9; ++x) {
+      posted += ai_euro_pjob_listed(1, x, y);
+    }
+  }
+  if (rc == 0 && posted != 1) {
+    rc = fail("cap reached: a second job was posted");
+  }
+  ai_euro_pjob_reset();
+  mods_campaign_set(0);
+  fixture_free(&f);
+  return rc;
+}
+
 /* #1907: an improved colony ringed by plowed plains posts no road there (it
  * pays nothing); the one forest plot gets the road. The connect check sees a
  * road chain and refuses a parallel one. */
@@ -1080,6 +1125,7 @@ static int improved_road_only_where_it_pays(void) {
     }
   }
   ColonizeColony* col = fx_colony_add(&f.colonies, 1, 8, 8, 3);
+  col->population = 9; /* room under the #1936 plot cap */
   col->ai_flags |= COLONIZE_COLONY_AI_WANTS_PIONEER_WORK;
   f.col1.player[1].control = 1;
   mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
@@ -1156,6 +1202,7 @@ static const TestCase k_cases[] = {
     {"improve_pick_reads_tribe_alarm_fixed", improve_pick_reads_tribe_alarm_fixed},
     {"improve_gate_reads_tools_latch", improve_gate_reads_tools_latch},
     {"improved_road_only_where_it_pays", improved_road_only_where_it_pays},
+    {"improved_plot_cap_is_population", improved_plot_cap_is_population},
     {"road_connect_far_one_axis_fixed", road_connect_far_one_axis_fixed},
     {"assemble_boards_whole_reserved_hull", assemble_boards_whole_reserved_hull},
     {"assemble_ignores_empty_hold_sentinel", assemble_ignores_empty_hold_sentinel},
