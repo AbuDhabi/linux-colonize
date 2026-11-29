@@ -2055,6 +2055,43 @@ static int case_improved_expert_target(void) {
   return rc;
 }
 
+/* MOD_AI_IMPROVEMENTS #1940: an improved colony does not absorb an expert
+ * standing on its tile while another colony wants his skill (#1939); once
+ * none does, it takes him as DOS does. */
+static int case_improved_absorb_skips_expert_for_elsewhere(void) {
+  Fx f;
+  if (fx_build(&f, 2) != 0) {
+    return 1;
+  }
+  fx_wake_colonists(&f, 2);
+  ColonizeColony* a = f.col;
+  ColonizeColony* b = fx_colony_add(&f.colonies, NATION, 16, 8, 2);
+  f.col = b;
+  fx_wake_colonists(&f, 2);
+  f.col = a;
+  b->colonists[0].building_type = colonies_find_building(&f.colonies, "Fur Trader's House");
+  a->ai_flags = COLONIZE_COLONY_AI_NEEDS_COLONISTS;
+  a->stock[COLONIZE_CARGO_FOOD] = 200;
+  const int uid = units_spawn(&f.units, units_find_type(&f.units, "Colonists"), a->x, a->y);
+  ColonizeUnit* u = units_get(&f.units, uid);
+  units_set_nation(u, NATION);
+  u->profession = COLONIZE_PROF_FUR_TRADER;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  int labor = 0;
+  ai_euro_5952_absorb_equip(&f.ctx, NATION, a, &labor);
+  int rc = units_get(&f.units, uid) && units_get(&f.units, uid)->active && a->colonist_count == 2
+             ? 0 : fail("expert wanted elsewhere was absorbed where he stood");
+  b->colonists[0].profession = COLONIZE_PROF_FUR_TRADER;
+  a->ai_flags = COLONIZE_COLONY_AI_NEEDS_COLONISTS;
+  ai_euro_5952_absorb_equip(&f.ctx, NATION, a, &labor);
+  if (rc == 0 && a->colonist_count != 3) {
+    rc = fail("expert with no colony wanting him elsewhere was not absorbed");
+  }
+  mods_campaign_set(0);
+  fx_done(&f);
+  return rc;
+}
+
 /* TB-19 fixed: the expert purchase charges the trained job's price (Expert
  * Farmer 1100), not the colonist slot's row (slot 7 = Silver Miner 900). */
 static int tb19_gold_spent(bool buggy, long* out_spent) {
@@ -2365,6 +2402,7 @@ static const TestCase k_cases[] = {
   {"case_population_floor_mod_ai_equip", case_population_floor_mod_ai_equip},
   {"case_improved_stockade_keeps_three", case_improved_stockade_keeps_three},
   {"case_improved_expert_target", case_improved_expert_target},
+  {"case_improved_absorb_skips_expert_for_elsewhere", case_improved_absorb_skips_expert_for_elsewhere},
   {"case_tb19_fixed_expert_price_is_trained_job", case_tb19_fixed_expert_price_is_trained_job},
   {"case_tb18_fixed_school_elects_craft_job", case_tb18_fixed_school_elects_craft_job},
   {"case_tb17_fixed_statesman_not_clamped", case_tb17_fixed_statesman_not_clamped},

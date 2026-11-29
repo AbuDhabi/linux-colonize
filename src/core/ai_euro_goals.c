@@ -1727,6 +1727,12 @@ COLONIZE_INTERNAL void ai_euro_5952_absorb_equip(
           take = (stance == 0 || c->stock[COLONIZE_CARGO_HORSES] < 0x34);
         } else if (dtype == 0x13) { /* Free Colonist, raw 94271-94274 */
           take = 1;
+          /* MOD_AI_IMPROVEMENTS #1940 (not DOS): an expert whose skill another
+           * colony wants (#1939) walks on instead of joining where he landed. */
+          if (ai_euro_improved(ctx, nation_id) && ai_euro_5952_job_is_expert(prof)) {
+            const int target = ai_euro_expert_target(ctx, u, cont);
+            take = target < 0 || target == c->id;
+          }
         }
         if (!take) {
           continue;
