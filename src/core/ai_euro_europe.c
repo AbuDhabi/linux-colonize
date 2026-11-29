@@ -1277,6 +1277,7 @@ typedef struct Ai5d04HireTail {
   int hired_this_pass; /* DOS bVar9 */
   int tools_trained_this_pass; /* DOS bVar10 */
   int colony_demand_total; /* DOS local_24 */
+  int demand_remaining; /* #1949: an improved nation's unmet colony demand, bought in turn with Dragoons */
   long fleet_reserve; /* #1893: gold kept back from recruits and cargo for a hull */
 } Ai5d04HireTail;
 
@@ -1544,21 +1545,122 @@ static uint32_t ai_euro_5d04_soldier_price(const ColonizeCol1Nation* nat, int di
   return price;
 }
 
+/* raw 92858-92982: one armed recruit of the colony-demand loop (the return
+ * is DOS bVar8_2); `demand_remaining` is DOS local_42. */
+static int ai_euro_5d04_colony_demand_buy(Ai5d04HireTail* t, int* demand_remaining) {
+  ColonizeTurnContext* ctx = t->ctx;
+  const int nation_id = t->nation_id;
+  ColonizeCol1Nation* nat = t->nat;
+  const ColonizeCol1Stuff* stuff = t->stuff;
+  const Ai5d04PlanningFlags* f = t->f;
+  const int turn = t->turn;
+  const int difficulty = t->difficulty;
+  int bought_this_iteration = 0;
+  uint32_t recruit_price = ai_euro_5d04_soldier_price(nat, difficulty, turn); /* DOS local_38b */
+  if (ai_euro_gold_free(ctx, nation_id) >= (long)recruit_price + t->fleet_reserve) {
+    const int slot = dos_rng_range(ctx->rng, 0, 2);
+    const int cand = ai_euro_5d04_cb_dock_pop_candidate(nat->recruit[slot]);
+    if (cand < 0) {
+      return 0;
+    }
+    const int cdisp = ai_euro_5d04_cb_unit_dispatch_byte(cand);
+    int extra_cost = 0;
+    if (cdisp == 1 || cdisp == 4) {
+      if (nat->musket_bank_lots == 0) {
+        extra_cost = ai_euro_5d04_cb_price(COLONIZE_CARGO_MUSKETS) * -50;
+        ai_euro_5d04_cb_market_volume(COLONIZE_CARGO_MUSKETS, 50, 0); /* FUN_291f_0a2e */
+      } else {
+        nat->musket_bank_lots++;
+      }
+    } else if (cdisp == 2) {
+      /* raw 92892 `FUN_291f_09ea(0xe)`: the tools rebate is the SELL quote
+       * (FUN_38fd_0040), where the musket arm above reads 0c3e = BUY. */
+      extra_cost = ai_euro_5d04_cb_sell_price(COLONIZE_CARGO_TOOLS) * -100;
+      ai_euro_5d04_cb_market_volume(COLONIZE_CARGO_TOOLS, 100, 0); /* FUN_291f_0a2e */
+    } else if (cdisp == 5) {
+      ai_euro_5d04_cb_set_unit_dispatch_byte(cand, 4);
+    }
+    recruit_price += (uint32_t)extra_cost;
+    if (ai_euro_5d04_cb_unit_dispatch_byte(cand) != 4) {
+      ai_euro_5d04_cb_set_unit_dispatch_byte(cand, 1);
+      if (ai_euro_5d04_cb_profession_gate(ai_euro_5d04_cb_unit_profession(cand)) != 0) {
+        int swapped = 0x1c;
+        for (int j = 0; j < 3; ++j) {
+          if (ai_euro_5d04_cb_profession_gate(nat->recruit[j]) == 0) {
+            swapped = nat->recruit[j];
+            nat->recruit[j] = (uint8_t)ai_euro_5d04_cb_unit_profession(cand);
+            break;
+          }
+        }
+        ai_euro_5d04_cb_set_unit_profession(cand, swapped);
+      }
+    }
+    /* int32 view: a tools/musket rebate can take the uint32 price below
+     * 0, and DOS's 32-bit subtract then credits (wraps) instead. */
+    europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -(long)(int32_t)recruit_price);
+    ai_euro_recruit_spend_crosses(nat);
+    if (nat->musket_bank_lots == 0) {
+      ai_euro_5d04_cb_set_pool_counter(0xf, 0x32);
+    } else {
+      nat->musket_bank_lots--;
+    }
+    if (f->has_college && ai_euro_5d04_cb_unit_profession(cand) != 0x15) {
+      const int roll4 = dos_rng_range(
+        ctx->rng, 0,
+        stuff->unit_type_counts[nation_id][4] + stuff->unit_type_counts[nation_id][1]
+      );
+      if (roll4 <= (int)stuff->veteran_teach_threshold[nation_id]) {
+        ai_euro_5d04_cb_set_unit_profession(cand, 0x15);
+      }
+    }
+    uint32_t horse_stock_cost = (uint32_t)(ai_euro_5d04_cb_price(COLONIZE_CARGO_HORSES) * 50); /* DOS local_1a3 */
+    if (turn > 99) {
+      horse_stock_cost += (uint32_t)ai_euro_5d04_late_discount(difficulty, horse_stock_cost);
+    }
+    if (col1_nation_bank_4a(nat) > 0x31) {
+      horse_stock_cost = 0;
+    }
+    /* DOS bug, reproduced in DOS mode only (docs/tolerated_dos_bugs_ai.md TB-21):
+     * the Dragoon upgrade and the horse bank run even when the nation
+     * could not pay. Fixed under !dos_buggy_behavior() (both inside the
+     * gate, as the training arm raw 92721-92735 has them). */
+    const bool paid_horses = ai_euro_gold_free(ctx, nation_id) >= (long)horse_stock_cost;
+    if (paid_horses) {
+      europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -(long)horse_stock_cost);
+    }
+    if (paid_horses || dos_buggy_behavior()) {
+      ai_euro_5d04_cb_set_unit_dispatch_byte(cand, 4);
+      if (col1_nation_bank_4a(nat) < 0x32) {
+        ai_euro_5d04_cb_set_pool_counter(8, 0x32);
+      } else {
+        col1_nation_bank_4a_set(nat, (uint16_t)(col1_nation_bank_4a(nat) - 0x32));
+      }
+    }
+    (void)ai_euro_5d04_refill_pool_slot(slot); /* FUN_38fd_46d4 */
+    t->hired_this_pass = 1;
+    bought_this_iteration = 1;
+    /* DS:0x5238[type] is indexed by the DOS @UNIT code, not by an OpenCol
+     * pool index — translate as every other consumer of the dispatch
+     * byte does (fixed 2026-09-09; the raw index only happened to agree
+     * on a NAMES-ordered pool). */
+    (*demand_remaining) -= ai_euro_5d04_dos_type_space(ctx->units,
+                                            ai_euro_5d04_cb_unit_dispatch_byte(cand));
+  }
+  return bought_this_iteration;
+}
+
 static void ai_euro_5d04_hire_tail_colony_demand(Ai5d04HireTail* t) {
   ColonizeTurnContext* ctx = t->ctx;
   const int nation_id = t->nation_id;
   const Ai5d04PlanningFlags* f = t->f;
   ColonizeCol1Nation* nat = t->nat;
-  const ColonizeCol1Stuff* stuff = t->stuff;
   const int turn = t->turn;
-  const int difficulty = t->difficulty;
   const int woi = t->woi;
   const int dock_head_idx = t->dock_head_idx;
   const int dock_artillery = t->dock_artillery;
   const int has_any_colony = t->has_any_colony;
   const int unit_flag_bit5 = t->unit_flag_bit5;
   const int every_third_turn = t->every_third_turn;
-  int hired_this_pass = t->hired_this_pass;
 
   /* raw 92810-92982: colony demand vs. purchase loop. `local_24` is read
    * by the departing-ship loop (raw 93020) whether or not this block
@@ -1603,110 +1705,17 @@ static void ai_euro_5d04_hire_tail_colony_demand(Ai5d04HireTail* t) {
         }
       }
     }
-    int bought_this_iteration; /* DOS bVar8_2 */
-    int buy_guard = 0;
-    do {
-      if (++buy_guard > 64) {
-        break;
+    /* MOD_AI_IMPROVEMENTS #1949 (not DOS): an improved nation's buys wait
+     * for the hire tail, which alternates them with the Dragoon buy. */
+    if (ai_euro_improved(ctx, nation_id)) {
+      t->demand_remaining = demand_remaining;
+    } else {
+      int buy_guard = 0;
+      while (++buy_guard <= 64 && ai_euro_5d04_colony_demand_buy(t, &demand_remaining) && demand_remaining >= 1) {
       }
-      bought_this_iteration = 0;
-      uint32_t recruit_price = ai_euro_5d04_soldier_price(nat, difficulty, turn); /* DOS local_38b */
-      if (ai_euro_gold_free(ctx, nation_id) >= (long)recruit_price + t->fleet_reserve) {
-        const int slot = dos_rng_range(ctx->rng, 0, 2);
-        const int cand = ai_euro_5d04_cb_dock_pop_candidate(nat->recruit[slot]);
-        if (cand < 0) {
-          break;
-        }
-        const int cdisp = ai_euro_5d04_cb_unit_dispatch_byte(cand);
-        int extra_cost = 0;
-        if (cdisp == 1 || cdisp == 4) {
-          if (nat->musket_bank_lots == 0) {
-            extra_cost = ai_euro_5d04_cb_price(COLONIZE_CARGO_MUSKETS) * -50;
-            ai_euro_5d04_cb_market_volume(COLONIZE_CARGO_MUSKETS, 50, 0); /* FUN_291f_0a2e */
-          } else {
-            nat->musket_bank_lots++;
-          }
-        } else if (cdisp == 2) {
-          /* raw 92892 `FUN_291f_09ea(0xe)`: the tools rebate is the SELL quote
-           * (FUN_38fd_0040), where the musket arm above reads 0c3e = BUY. */
-          extra_cost = ai_euro_5d04_cb_sell_price(COLONIZE_CARGO_TOOLS) * -100;
-          ai_euro_5d04_cb_market_volume(COLONIZE_CARGO_TOOLS, 100, 0); /* FUN_291f_0a2e */
-        } else if (cdisp == 5) {
-          ai_euro_5d04_cb_set_unit_dispatch_byte(cand, 4);
-        }
-        recruit_price += (uint32_t)extra_cost;
-        if (ai_euro_5d04_cb_unit_dispatch_byte(cand) != 4) {
-          ai_euro_5d04_cb_set_unit_dispatch_byte(cand, 1);
-          if (ai_euro_5d04_cb_profession_gate(ai_euro_5d04_cb_unit_profession(cand)) != 0) {
-            int swapped = 0x1c;
-            for (int j = 0; j < 3; ++j) {
-              if (ai_euro_5d04_cb_profession_gate(nat->recruit[j]) == 0) {
-                swapped = nat->recruit[j];
-                nat->recruit[j] = (uint8_t)ai_euro_5d04_cb_unit_profession(cand);
-                break;
-              }
-            }
-            ai_euro_5d04_cb_set_unit_profession(cand, swapped);
-          }
-        }
-        /* int32 view: a tools/musket rebate can take the uint32 price below
-         * 0, and DOS's 32-bit subtract then credits (wraps) instead. */
-        europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -(long)(int32_t)recruit_price);
-        ai_euro_recruit_spend_crosses(nat);
-        if (nat->musket_bank_lots == 0) {
-          ai_euro_5d04_cb_set_pool_counter(0xf, 0x32);
-        } else {
-          nat->musket_bank_lots--;
-        }
-        if (f->has_college && ai_euro_5d04_cb_unit_profession(cand) != 0x15) {
-          const int roll4 = dos_rng_range(
-            ctx->rng, 0,
-            stuff->unit_type_counts[nation_id][4] + stuff->unit_type_counts[nation_id][1]
-          );
-          if (roll4 <= (int)stuff->veteran_teach_threshold[nation_id]) {
-            ai_euro_5d04_cb_set_unit_profession(cand, 0x15);
-          }
-        }
-        uint32_t horse_stock_cost = (uint32_t)(ai_euro_5d04_cb_price(COLONIZE_CARGO_HORSES) * 50); /* DOS local_1a3 */
-        if (turn > 99) {
-          horse_stock_cost += (uint32_t)ai_euro_5d04_late_discount(difficulty, horse_stock_cost);
-        }
-        if (col1_nation_bank_4a(nat) > 0x31) {
-          horse_stock_cost = 0;
-        }
-        /* DOS bug, reproduced in DOS mode only (docs/tolerated_dos_bugs_ai.md TB-21):
-         * the Dragoon upgrade and the horse bank run even when the nation
-         * could not pay. Fixed under !dos_buggy_behavior() (both inside the
-         * gate, as the training arm raw 92721-92735 has them). */
-        const bool paid_horses = ai_euro_gold_free(ctx, nation_id) >= (long)horse_stock_cost;
-        if (paid_horses) {
-          europe_nation_gold_add(ctx->europe, ctx->col1, nation_id, -(long)horse_stock_cost);
-        }
-        if (paid_horses || dos_buggy_behavior()) {
-          ai_euro_5d04_cb_set_unit_dispatch_byte(cand, 4);
-          if (col1_nation_bank_4a(nat) < 0x32) {
-            ai_euro_5d04_cb_set_pool_counter(8, 0x32);
-          } else {
-            col1_nation_bank_4a_set(nat, (uint16_t)(col1_nation_bank_4a(nat) - 0x32));
-          }
-        }
-        (void)ai_euro_5d04_refill_pool_slot(slot); /* FUN_38fd_46d4 */
-        hired_this_pass = 1;
-        bought_this_iteration = 1;
-        /* DS:0x5238[type] is indexed by the DOS @UNIT code, not by an OpenCol
-         * pool index — translate as every other consumer of the dispatch
-         * byte does (fixed 2026-09-09; the raw index only happened to agree
-         * on a NAMES-ordered pool). */
-        demand_remaining -= ai_euro_5d04_dos_type_space(ctx->units,
-                                                ai_euro_5d04_cb_unit_dispatch_byte(cand));
-      }
-      if (!bought_this_iteration || demand_remaining < 1) {
-        break;
-      }
-    } while (1);
+    }
   }
 
-  t->hired_this_pass = hired_this_pass;
   t->colony_demand_total = colony_demand_total;
 }
 
@@ -2296,8 +2305,16 @@ static void ai_euro_5d04_hire_ladder_tail(
   ai_euro_5d04_hire_tail_colony_demand(&tail);
   ai_euro_improved_scout_buy(ctx, nation_id);
   ai_euro_improved_artillery_buy(&tail);
-  /* #1947: up to 4 Dragoons a turn while the army is short and the purse holds */
-  for (int k = 0; k < 4 && ai_euro_improved_army_buy(&tail); ++k) {
+  /* #1947: up to 4 Dragoons a turn while the army is short and the purse
+   * holds; #1949: taking turns with the colony-demand armed recruits. */
+  int demand_open = tail.demand_remaining >= 1;
+  for (int k = 0, guard = 0; guard < 64 && (demand_open || k < 4); ++guard) {
+    if (demand_open) {
+      demand_open = ai_euro_5d04_colony_demand_buy(&tail, &tail.demand_remaining) && tail.demand_remaining >= 1;
+    }
+    if (k < 4) {
+      k = ai_euro_improved_army_buy(&tail) ? k + 1 : 4;
+    }
   }
   (void)ai_euro_improved_surplus_train(ctx, nation_id); /* #1908 */
   ai_euro_5d04_hire_tail_departing_ships(&tail);
