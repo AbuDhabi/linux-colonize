@@ -616,7 +616,7 @@ graphs:
         label: Dump every hold into the colony; drop +0x314a origin; zero colony +0x8f
         dos: raw 3002-3011
         status: dos
-        note: Kill switch AI_20E6_SHIP_DUMP=0.
+        note: Kill switch AI_20E6_SHIP_DUMP=0. MOD_AI_IMPROVEMENTS keeps tools/muskets wanted elsewhere (#1883/#1924) and any other cargo the colony has no use for (#1933, ai_euro_colony_wants_cargo).
       - id: cower
         kind: decision
         label: Cargo ship ≤ Merchantman at a NEARBY_FRIGATE colony and col1_counter16 < 10 − capacity?
