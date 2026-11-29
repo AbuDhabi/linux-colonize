@@ -1972,6 +1972,33 @@ static int case_population_floor_mod_ai_equip(void) {
   return 0;
 }
 
+/* MOD_AI_IMPROVEMENTS #1938: an improved AI colony with a Stockade arms no
+ * colonist out of a population of 3 (the colony screen's floor); at 4 it may. */
+static int improved_stockade_ejects(int pop) {
+  Fx f;
+  if (fx_build(&f, pop) != 0) {
+    return -1;
+  }
+  ai_euro_reset();
+  fx_wake_colonists(&f, pop);
+  f.col->stock[COLONIZE_CARGO_MUSKETS] = 100;
+  f.col->ai_flags = COLONIZE_COLONY_AI_NEEDS_GARRISON;
+  f.col->has_building[COLONY_BUILDING_STOCKADE] = true;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  ai_euro_5952_colony_prelude(&f.ctx, NATION, f.col);
+  mods_campaign_set(0);
+  const int left = pop - f.col->colonist_count;
+  fx_done(&f);
+  return left;
+}
+
+static int case_improved_stockade_keeps_three(void) {
+  if (improved_stockade_ejects(3) != 0) {
+    return fail("improved, Stockade, pop 3: a colonist was armed out");
+  }
+  return improved_stockade_ejects(4) == 1 ? 0 : fail("improved, Stockade, pop 4: no colonist armed");
+}
+
 /* TB-19 fixed: the expert purchase charges the trained job's price (Expert
  * Farmer 1100), not the colonist slot's row (slot 7 = Silver Miner 900). */
 static int tb19_gold_spent(bool buggy, long* out_spent) {
@@ -2280,6 +2307,7 @@ static const TestCase k_cases[] = {
   {"case_tb24_fixed_water_counted_once", case_tb24_fixed_water_counted_once},
   {"case_tb23_fixed_strip_tests_picked_colonist", case_tb23_fixed_strip_tests_picked_colonist},
   {"case_population_floor_mod_ai_equip", case_population_floor_mod_ai_equip},
+  {"case_improved_stockade_keeps_three", case_improved_stockade_keeps_three},
   {"case_tb19_fixed_expert_price_is_trained_job", case_tb19_fixed_expert_price_is_trained_job},
   {"case_tb18_fixed_school_elects_craft_job", case_tb18_fixed_school_elects_craft_job},
   {"case_tb17_fixed_statesman_not_clamped", case_tb17_fixed_statesman_not_clamped},

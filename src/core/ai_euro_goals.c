@@ -1984,6 +1984,13 @@ static void ai_euro_5952_equip_arm(
   if (pick < 0 || !colonies_eject_allowed(ctx->colonies, c)) {
     return;
   }
+  /* MOD_AI_IMPROVEMENTS #1938 (not DOS): the colony screen's Stockade-at-3
+   * refusal binds an improved AI too (discard: Montreal, Port au Prince and
+   * Baltimore armed or turned Pioneer their third colonist). */
+  if (ai_euro_improved(ctx, nation_id) && colonies_has_fortification(ctx->colonies, c) &&
+      c->colonist_count <= 3) {
+    return;
+  }
   /* DOS bug, reproduced in DOS mode only (docs/tolerated_dos_bugs_ai.md TB-23). */
   /*
    * raw 94347-94350, DOS-LITERAL: the expert strip reads FUN_281f_0c9a with
