@@ -2236,7 +2236,10 @@ static void ai_euro_5d04_hire_ladder_tail(
        * (fixed 2026-09-07e — the same −0x6bf0/−0x6bf8 mix-up the ladder gate
        * had before 2026-09-07d). */
       int reserve = ((int)stuff->census_pop_proxy[nation_id] * 30 - turn) * 2;
-      if (reserve < 0) {
+      /* MOD_AI_IMPROVEMENTS #1948 (not DOS): an improved nation keeps no
+       * population reserve back from this recruit (100 census pop at t200
+       * held 5600 gold over a ~200 recruit). */
+      if (reserve < 0 || ai_euro_improved(ctx, nation_id)) {
         reserve = 0;
       }
       /* asm 521d:6320-6332: local_38 and local_38 + reserve are 16-bit words,
