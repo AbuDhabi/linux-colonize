@@ -25,6 +25,7 @@
 #include "core/colony.h"
 #include "core/colony_governor.h"
 #include "core/colony_production.h"
+#include "core/colony_yield.h"
 #include "core/europe.h"
 #include "core/map.h"
 #include "core/mods.h"
@@ -396,6 +397,137 @@ static bool ai_euro_pjob_threatened(const ColonizeTurnContext* ctx, int nation, 
     }
   }
   return false;
+}
+
+/* ===== Expert placement (#1939) ===== */
+
+#define AI_EURO_EXPERT_FOOD_STEP 4 /* food a walking-in Farmer or Fisherman is counted as */
+
+/* Ring plots a Farmer could work: land that is neither Hills nor Mountains,
+ * not taken by another colony or a tribe, and not a forest the colony keeps
+ * for lumber (ai_euro_forest_keep). */
+static int ai_euro_expert_farm_plots(const ColonizeTurnContext* ctx, const ColonizeWorld* w, const ColonizeColony* c) {
+  int n = 0;
+  const int ring = colonies_work_plot_count(ctx->colonies, c);
+  for (int ti = 0; ti < ring; ++ti) {
+    int dx = 0;
+    int dy = 0;
+    if (!colonies_field_tile_delta(ti, &dx, &dy)) {
+      continue;
+    }
+    const int tx = c->x + dx;
+    const int ty = c->y + dy;
+    const int pedia = map_pedia_terrain_index_at(ctx->map, tx, ty);
+    n += map_tile_is_land(ctx->map, tx, ty) && pedia != 0x1b && pedia != 0x1c &&
+         colonies_plot_blocked_mask(w, c, ti) == 0 && !ai_euro_forest_keep(ctx, c, tx, ty);
+  }
+  return n;
+}
+
+/* Open-water ring plots, the most Fishermen the colony can seat. */
+static int ai_euro_expert_fish_plots(const ColonizeTurnContext* ctx, const ColonizeWorld* w, const ColonizeColony* c) {
+  int n = 0;
+  const int ring = colonies_work_plot_count(ctx->colonies, c);
+  for (int ti = 0; ti < ring; ++ti) {
+    int dx = 0;
+    int dy = 0;
+    if (colonies_field_tile_delta(ti, &dx, &dy) && map_tile_is_water(ctx->map, c->x + dx, c->y + dy) &&
+        map_coords_inset(ctx->map, c->x + dx, c->y + dy) && colonies_plot_blocked_mask(w, c, ti) == 0) {
+      ++n;
+    }
+  }
+  return n;
+}
+
+/*
+ * MOD_AI_IMPROVEMENTS #1939 (not DOS): the own colony on continent `cid` an
+ * expert Colonist should join, or -1. A craft, Statesman, Preacher,
+ * Carpenter etc. goes to the nearest colony with someone doing his job
+ * without the skill (less experts of that job already walking there). A
+ * Farmer or Fisherman goes to the colony with the least food to spare (each
+ * food expert walking in counts AI_EURO_EXPERT_FOOD_STEP), so they spread
+ * out, among colonies with a plot for him: a Fisherman needs Docks and a
+ * free water plot (or an unskilled Fisherman to replace), a Farmer a free
+ * farmable plot (ai_euro_expert_farm_plots). A Fisherman with no such colony
+ * falls back to the nearest one with a water plot and no Fisherman, Docks or
+ * not (user, 2026-11-29).
+ */
+int ai_euro_expert_target(const ColonizeTurnContext* ctx, const ColonizeUnit* u, int cid) {
+  if (!ctx || !ctx->colonies || !ctx->map || !ctx->units || !u) {
+    return -1;
+  }
+  const int job = u->profession;
+  if (job < 0 || job > COLONIZE_PROF_STATESMAN || !ai_euro_5952_job_is_expert(job)) {
+    return -1;
+  }
+  const bool food = job == COLONIZE_PROF_FARMER || job == COLONIZE_PROF_FISHERMAN;
+  const ColonizeWorld w = world_from_turn_ctx(ctx);
+  int best = -1;
+  int best_score = INT_MAX;
+  int fallback = -1; /* nearest colony with water and no Fisherman */
+  int fallback_d = INT_MAX;
+  for (int i = 0; i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* c = &ctx->colonies->colonies[i];
+    if (!c->active || c->nation_id != u->nation_id || c->colonist_count >= COLONIZE_COLONY_POP_MAX ||
+        map_continent_id_at(ctx->map, c->x, c->y) != cid) {
+      continue;
+    }
+    int amateurs = 0;
+    int doing = 0;
+    int experts = 0;
+    for (int s = 0; s < c->colonist_count && s < COLONIZE_COLONY_POP_MAX; ++s) {
+      const ColonizeColonist* m = &c->colonists[s];
+      if (!m->active || colonies_colonist_occupation_job(ctx->colonies, m) != job) {
+        continue;
+      }
+      ++doing;
+      if (m->profession == job) {
+        ++experts;
+      } else {
+        ++amateurs;
+      }
+    }
+    int walking = 0;
+    int food_walking = 0;
+    for (int k = 0; k < units_slot_end(ctx->units); ++k) {
+      const ColonizeUnit* o = &ctx->units->units[k];
+      if (!o->active || o == u || o->nation_id != u->nation_id || o->col1_ai_plan != 0x33 ||
+          o->goto_x != c->x || o->goto_y != c->y) {
+        continue;
+      }
+      walking += o->profession == job;
+      food_walking += o->profession == COLONIZE_PROF_FARMER || o->profession == COLONIZE_PROF_FISHERMAN;
+    }
+    const int dist = map_dos_dist(c->x - u->x, c->y - u->y);
+    int score = dist;
+    if (food) {
+      if (job == COLONIZE_PROF_FISHERMAN) {
+        if (doing + walking == 0 && dist < fallback_d && ai_euro_expert_fish_plots(ctx, &w, c) > 0) {
+          fallback = c->id;
+          fallback_d = dist;
+        }
+        if (!colony_yield_colony_has_docks(ctx->colonies, c) ||
+            (amateurs == 0 && doing + walking >= ai_euro_expert_fish_plots(ctx, &w, c))) {
+          continue;
+        }
+      } else if (amateurs == 0 && experts + walking >= ai_euro_expert_farm_plots(ctx, &w, c)) {
+        continue;
+      }
+      int gross[AI_EURO_5952_LEDGER_SLOTS];
+      int demand[AI_EURO_5952_LEDGER_SLOTS];
+      ai_euro_5952_ledgers(&w, ctx->colonies, c, ctx->col1_ok ? ctx->col1 : NULL, gross, demand);
+      const int spare = gross[COLONIZE_CARGO_FOOD] - demand[COLONIZE_CARGO_FOOD] +
+                        food_walking * AI_EURO_EXPERT_FOOD_STEP;
+      score = spare * 4 + dist;
+    } else if (amateurs - walking <= 0 || !colony_governor_feeds_one_more(&w, c)) {
+      continue;
+    }
+    if (score < best_score) {
+      best_score = score;
+      best = c->id;
+    }
+  }
+  return best >= 0 ? best : fallback;
 }
 
 int ai_euro_pioneer_act(ColonizeTurnContext* ctx, ColonizeUnit* u, int nation_id) {

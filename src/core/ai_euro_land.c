@@ -1471,6 +1471,11 @@ static void ai_euro_20e6_explorer_flag(ColonizeTurnContext* ctx, ColonizeUnit* u
       ex = 0;
     }
   }
+  /* MOD_AI_IMPROVEMENTS #1939 (not DOS): an expert with a colony that wants
+   * his skill joins it (the labor arm) instead of exploring to found. */
+  if (ex && t == 0 && ai_euro_improved(ctx, u->nation_id) && ai_euro_expert_target(ctx, u, s->cid) >= 0) {
+    ex = 0;
+  }
   /* −0x5ec4[continent] explorer cap: 2 colonists / 3 others per continent. */
   if (ex && s->cid >= 0 && s->cid < 16) {
     if (ai_euro_s_20e6_explorers[s->cid] < 0xff) {
@@ -1759,7 +1764,13 @@ static int ai_euro_20e6_labor_arm(ColonizeTurnContext* ctx, ColonizeUnit* u, Ai2
   const bool improved = ai_euro_improved(ctx, u->nation_id);
   int best_id = -1; /* colony id, not the pool slot (#1909) */
   int best_score = 9999;
-  for (int i = 0; i < COLONIZE_COLONIES_MAX; ++i) {
+  /* MOD_AI_IMPROVEMENTS #1939: an expert goes where his skill is wanted. */
+  const int expert_target = improved && !spare_scout ? ai_euro_expert_target(ctx, u, s->cid) : -1;
+  if (expert_target >= 0) {
+    best_id = expert_target;
+    best_score = -1; /* skips the #1926 found diversion */
+  }
+  for (int i = 0; i < COLONIZE_COLONIES_MAX && expert_target < 0; ++i) {
     const ColonizeColony* c = &ctx->colonies->colonies[i];
     if (!c->active || c->nation_id != s->nation) {
       continue;

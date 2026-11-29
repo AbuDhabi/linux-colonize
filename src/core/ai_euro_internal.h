@@ -819,5 +819,7 @@ long ai_euro_gold_free(const ColonizeTurnContext* ctx, int nation);
 /* #1918: the upkeep a building adds to its colony. */
 int ai_euro_upkeep_added(const ColonizeColonyPool* pool, const ColonizeColony* col, int idx);
 bool ai_euro_forest_keep(const ColonizeTurnContext* ctx, const ColonizeColony* col, int tx, int ty);
+/* #1939: the own colony on continent `cid` an expert Colonist should join, or -1. */
+int ai_euro_expert_target(const ColonizeTurnContext* ctx, const ColonizeUnit* u, int cid);
 
 #endif /* COLONIZE_CORE_AI_EURO_INTERNAL_H */

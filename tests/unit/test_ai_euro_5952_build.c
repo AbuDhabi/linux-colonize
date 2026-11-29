@@ -1999,6 +1999,62 @@ static int case_improved_stockade_keeps_three(void) {
   return improved_stockade_ejects(4) == 1 ? 0 : fail("improved, Stockade, pop 4: no colonist armed");
 }
 
+/* MOD_AI_IMPROVEMENTS #1939: an expert Colonist is sent where his skill is
+ * wanted. A Master Fur Trader goes to the colony with an unskilled fur
+ * trader, none once that one is an expert; a Fisherman goes without Docks
+ * only to a colony with water and no Fisherman; a Farmer skips a colony whose ring is all Mountains. */
+static int case_improved_expert_target(void) {
+  Fx f;
+  if (fx_build(&f, 2) != 0) {
+    return 1;
+  }
+  fx_wake_colonists(&f, 2);
+  ColonizeColony* a = f.col;
+  ColonizeColony* b = fx_colony_add(&f.colonies, NATION, 16, 8, 2);
+  ColonizeColony* keep = f.col;
+  f.col = b;
+  fx_wake_colonists(&f, 2);
+  f.col = keep;
+  b->colonists[0].building_type = colonies_find_building(&f.colonies, "Fur Trader's House");
+  const int uid = units_spawn(&f.units, units_find_type(&f.units, "Colonists"), 12, 8);
+  ColonizeUnit* u = units_get(&f.units, uid);
+  units_set_nation(u, NATION);
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  const int cid = map_continent_id_at(&f.map, 12, 8);
+  int rc = 0;
+  u->profession = COLONIZE_PROF_FUR_TRADER;
+  if (ai_euro_expert_target(&f.ctx, u, cid) != b->id) {
+    rc = fail("Master Fur Trader not sent to the colony with an unskilled fur trader");
+  }
+  b->colonists[0].profession = COLONIZE_PROF_FUR_TRADER;
+  if (rc == 0 && ai_euro_expert_target(&f.ctx, u, cid) != -1) {
+    rc = fail("Master Fur Trader sent where the job already has its expert");
+  }
+  u->profession = COLONIZE_PROF_FISHERMAN;
+  if (rc == 0 && ai_euro_expert_target(&f.ctx, u, cid) != -1) {
+    rc = fail("Fisherman sent to a colony without Docks");
+  }
+  f.map.terrain[(size_t)a->y * f.map.width + (size_t)(a->x - 1)] = 25; /* Ocean */
+  if (rc == 0 && ai_euro_expert_target(&f.ctx, u, cid) != a->id) {
+    rc = fail("Fisherman not sent to the colony with water and no Fisherman (fallback)");
+  }
+  f.map.terrain[(size_t)a->y * f.map.width + (size_t)(a->x - 1)] = f.map.terrain[0];
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      if (dx || dy) {
+        f.map.terrain[(size_t)(a->y + dy) * f.map.width + (size_t)(a->x + dx)] = (uint8_t)(2 | 0xa0); /* Mountains */
+      }
+    }
+  }
+  u->profession = COLONIZE_PROF_FARMER;
+  if (rc == 0 && ai_euro_expert_target(&f.ctx, u, cid) != b->id) {
+    rc = fail("Farmer sent to a colony ringed by Mountains");
+  }
+  mods_campaign_set(0);
+  fx_done(&f);
+  return rc;
+}
+
 /* TB-19 fixed: the expert purchase charges the trained job's price (Expert
  * Farmer 1100), not the colonist slot's row (slot 7 = Silver Miner 900). */
 static int tb19_gold_spent(bool buggy, long* out_spent) {
@@ -2308,6 +2364,7 @@ static const TestCase k_cases[] = {
   {"case_tb23_fixed_strip_tests_picked_colonist", case_tb23_fixed_strip_tests_picked_colonist},
   {"case_population_floor_mod_ai_equip", case_population_floor_mod_ai_equip},
   {"case_improved_stockade_keeps_three", case_improved_stockade_keeps_three},
+  {"case_improved_expert_target", case_improved_expert_target},
   {"case_tb19_fixed_expert_price_is_trained_job", case_tb19_fixed_expert_price_is_trained_job},
   {"case_tb18_fixed_school_elects_craft_job", case_tb18_fixed_school_elects_craft_job},
   {"case_tb17_fixed_statesman_not_clamped", case_tb17_fixed_statesman_not_clamped},
