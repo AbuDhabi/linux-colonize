@@ -24,6 +24,9 @@
 #include "core/runtime_ext.h"
 #include "core/turn.h"
 #include "core/units.h"
+#include "core/combat_analysis.h"
+#include "core/combat_strength.h"
+#include "core/units_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -3585,6 +3588,178 @@ static int unit_europe_departure_runs_during_planning(void) {
   return 0;
 }
 
+/* #1964: an improved nation past the #1932 hold cap still buys a warship
+ * out of twice its price in free gold, up to AI_EURO_WARSHIPS of its kind: a
+ * Frigate when no nation has more colonists (at just its price once a rival
+ * owns a Privateer), else a Privateer. Returns the ships of `kind` bought by
+ * nation 1 holding `held` of it, or -1. */
+static int improved_warships_bought(int kind, int held, long gold, bool rival_bigger, bool rival_privateer) {
+  Fixture f;
+  if (fixture_init(&f, 1) != 0) {
+    return -1;
+  }
+  static ColonizeMsgCatalog names;
+  assets_msg_init(&names);
+  if (!assets_msg_load_file(&names, "COLONIZE/NAMES.TXT") || !units_load_types(&f.units, &names)) {
+    assets_msg_free(&names);
+    fixture_free(&f);
+    return -1;
+  }
+  if (rival_bigger) {
+    treasure_add_colony(&f, 0, 2, 8, 8);
+  }
+  quiet_5d04_planner(&f, 1);
+  f.col1.player[1].control = 1;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  f.col1.nation[1].gold = (int32_t)gold;
+  f.col1.stuff.ship_cargo_totals[1] = 100; /* past the hold cap: no DOS arm */
+  f.col1.stuff.unit_type_counts[1][kind] = (uint8_t)held;
+  f.col1.stuff.unit_type_counts[2][UNITS_KIND_PRIVATEER] = rival_privateer ? 1 : 0;
+  ai_euro_nation_planning(&f.ctx, 1);
+  int n = 0;
+  for (int i = 0; i < units_slot_end(&f.units); ++i) {
+    const ColonizeUnit* u = &f.units.units[i];
+    n += u->active && u->nation_id == 1 && units_type_kind(units_type(&f.units, u->type_index)) == kind;
+  }
+  mods_campaign_set(0);
+  fixture_free(&f);
+  assets_msg_free(&names);
+  return n;
+}
+
+static int unit_improved_buys_warship_by_strength(void) {
+  if (improved_warships_bought(UNITS_KIND_PRIVATEER, 0, 4000, true, false) != 1) {
+    return fail("weaker nation, 4000 gold: want a Privateer");
+  }
+  if (improved_warships_bought(UNITS_KIND_PRIVATEER, 0, 3000, true, false) != 0) {
+    return fail("under twice the price: no Privateer");
+  }
+  if (improved_warships_bought(UNITS_KIND_PRIVATEER, AI_EURO_WARSHIPS, 10000, true, false) != 0) {
+    return fail("Privateers at the cap: no more");
+  }
+  if (improved_warships_bought(UNITS_KIND_PRIVATEER, 0, 10000, false, false) != 0 ||
+      improved_warships_bought(UNITS_KIND_FRIGATE, 0, 10000, false, false) != 1) {
+    return fail("strongest nation: want a Frigate, no Privateer");
+  }
+  if (improved_warships_bought(UNITS_KIND_FRIGATE, 0, 6000, false, false) != 0 ||
+      improved_warships_bought(UNITS_KIND_FRIGATE, 0, 6000, false, true) != 1) {
+    return fail("strongest nation, 6000 gold: a Frigate only once a rival owns a Privateer");
+  }
+  return 0;
+}
+
+/* #1965: an improved Frigate steps toward a rival's Privateer in range and
+ * attacks one beside it (no war needed); out of range it keeps the DOS act.
+ * Returns the Frigate's x after one act, or -1 (-2 when a Privateer beside
+ * it drew no naval combat). */
+static int improved_frigate_hunt_x(int privateer_x) {
+  Fixture f;
+  if (fixture_init(&f, 1) != 0) {
+    return -1;
+  }
+  static ColonizeMsgCatalog names;
+  assets_msg_init(&names);
+  if (!assets_msg_load_file(&names, "COLONIZE/NAMES.TXT") || !units_load_types(&f.units, &names)) {
+    assets_msg_free(&names);
+    fixture_free(&f);
+    return -1;
+  }
+  for (size_t i = 0; i < f.map.tile_count; ++i) {
+    f.map.terrain[i] = 25; /* ocean */
+  }
+  f.col1.player[1].control = 1;
+  f.col1.player[2].control = 1;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  const int fid = units_spawn(&f.units, units_kind_type_index(&f.units, UNITS_KIND_FRIGATE), 3, 8);
+  const int pid = units_spawn(&f.units, units_kind_type_index(&f.units, UNITS_KIND_PRIVATEER), privateer_x, 8);
+  ColonizeUnit* fr = units_get(&f.units, fid);
+  ColonizeUnit* pr = units_get(&f.units, pid);
+  int x = -1;
+  if (fr && pr) {
+    fr->nation_id = 1;
+    pr->nation_id = 2;
+    fr->moves = units_max_mp(&f.units, fid);
+    g_units_last_enter_reason = COLONIZE_ENTER_OK;
+    ai_euro_act_ship_dos(&f.ctx, fr, 1);
+    fr = units_get(&f.units, fid);
+    pr = units_get(&f.units, pid);
+    x = fr && fr->active ? fr->x : 99;
+    if (privateer_x == 4 && g_units_last_enter_reason != COLONIZE_ENTER_COMBAT_NAVAL) {
+      x = -2; /* no naval combat (the Privateer may evade, so not the outcome) */
+    }
+  }
+  mods_campaign_set(0);
+  fixture_free(&f);
+  assets_msg_free(&names);
+  return x;
+}
+
+/* #1965: with no raider near, an empty improved Frigate sails to its loaded
+ * cargo hull and stays on its tile. Returns the Frigate's x after two turns. */
+static int improved_frigate_escort_x(void) {
+  Fixture f;
+  if (fixture_init(&f, 1) != 0) {
+    return -1;
+  }
+  static ColonizeMsgCatalog names;
+  assets_msg_init(&names);
+  if (!assets_msg_load_file(&names, "COLONIZE/NAMES.TXT") || !units_load_types(&f.units, &names)) {
+    assets_msg_free(&names);
+    fixture_free(&f);
+    return -1;
+  }
+  for (size_t i = 0; i < f.map.tile_count; ++i) {
+    f.map.terrain[i] = 25; /* ocean */
+  }
+  f.col1.player[1].control = 1;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  const int fid = units_spawn(&f.units, units_kind_type_index(&f.units, UNITS_KIND_FRIGATE), 3, 8);
+  const int gid = units_spawn(&f.units, units_kind_type_index(&f.units, UNITS_KIND_GALLEON), 6, 8);
+  ColonizeUnit* fr = units_get(&f.units, fid);
+  ColonizeUnit* ga = units_get(&f.units, gid);
+  int x = -1;
+  if (fr && ga) {
+    fr->nation_id = 1;
+    ga->nation_id = 1;
+    ga->hold_goods_type[0] = COLONIZE_CARGO_FURS;
+    ga->hold_goods_amount[0] = 100;
+    for (int turn = 0; turn < 2; ++turn) {
+      fr = units_get(&f.units, fid);
+      fr->moves = units_max_mp(&f.units, fid);
+      ai_euro_act_ship_dos(&f.ctx, fr, 1);
+      fr = units_get(&f.units, fid);
+      while (fr && fr->active && units_remaining_mp(&f.units, fid) > 0 && fr->x != 6) {
+        ai_euro_act_ship_dos(&f.ctx, fr, 1); /* the drain re-acts a hull with moves left */
+        fr = units_get(&f.units, fid);
+      }
+    }
+    x = fr && fr->active && fr->y == 8 ? fr->x : 99;
+  }
+  mods_campaign_set(0);
+  fixture_free(&f);
+  assets_msg_free(&names);
+  return x;
+}
+
+static int unit_improved_frigate_escorts_hull(void) {
+  if (improved_frigate_escort_x() != 6) {
+    return fail("loaded Galleon 3 tiles off: the Frigate must join its tile");
+  }
+  return 0;
+}
+
+static int unit_improved_frigate_hunts_privateer(void) {
+  const int far = improved_frigate_hunt_x(9);
+  if (far <= 3) {
+    fprintf(stderr, "frigate x %d\n", far);
+    return fail("Privateer 6 tiles off: the Frigate must close in");
+  }
+  if (improved_frigate_hunt_x(4) == -2) {
+    return fail("Privateer beside the Frigate: it must attack");
+  }
+  return 0;
+}
+
 /* DOS 0a60 uses the census taken before Europe's purchases. */
 static int unit_spare_ship_uses_census(void) {
   for (int count = 1; count <= 2; ++count) {
@@ -5570,6 +5745,9 @@ static const TestCase k_cases[] = {
     {"unit_land_contact_does_not_create_goal", unit_land_contact_does_not_create_goal},
     {"unit_4d2e_park_arms_gates", unit_4d2e_park_arms_gates},
     {"unit_spare_ship_uses_census", unit_spare_ship_uses_census},
+    {"unit_improved_buys_warship_by_strength", unit_improved_buys_warship_by_strength},
+    {"unit_improved_frigate_hunts_privateer", unit_improved_frigate_hunts_privateer},
+    {"unit_improved_frigate_escorts_hull", unit_improved_frigate_escorts_hull},
     {"unit_europe_departure_runs_during_planning", unit_europe_departure_runs_during_planning},
     {"unit_ship_idle_tail_treaty", unit_ship_idle_tail_treaty},
     {"unit_adjacent_foreign_domains", unit_adjacent_foreign_domains},

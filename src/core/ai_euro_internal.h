@@ -767,6 +767,9 @@ bool ai_euro_export_pickup_dest(
 /* #1893: cargo holds an improved nation wants per colony before a sale-good
  * backlog makes it buy a hull (3 until #1932). */
 #define AI_EURO_FLEET_HOLDS_PER_COLONY 2
+/* #1964: Frigates (strongest nation) or Privateers (the rest) an improved
+ * nation keeps (DOS bought ~1.5 Privateers a nation by t300). */
+#define AI_EURO_WARSHIPS 2
 bool ai_euro_improved_fleet_short(const ColonizeTurnContext* ctx, int nation_id);
 /* #1889: own coastal colonies short of tools for their build (0 = mod off). */
 int ai_euro_tools_short_colonies(ColonizeTurnContext* ctx, int nation);

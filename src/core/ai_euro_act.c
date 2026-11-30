@@ -886,11 +886,114 @@ void ai_euro_goal_walk_479b(ColonizeTurnContext* ctx, ColonizeUnit* u) {
   }
 }
 
+/* MOD_AI_IMPROVEMENTS #1965 (not DOS): an empty improved Frigate guards its
+ * nation's shipping. It attacks another nation's Privateer next to it (a
+ * Privateer opens no war) and chases one within AI_EURO_HUNT_RANGE tiles;
+ * else it escorts the richest own loaded cargo hull within
+ * AI_EURO_ESCORT_RANGE that no other Frigate is beside, sharing its tile so a
+ * raider meets the Frigate as the stack's defender. The DOS ship act only
+ * wanders, parks or hauls: 19 of 123 Frigates at sea had a rival Privateer
+ * within 8 tiles at t300. True when the Frigate acted. */
+#define AI_EURO_HUNT_RANGE 8
+#define AI_EURO_ESCORT_RANGE 20
+
+/* Goods aboard plus 100 a passenger. */
+static int ai_euro_hull_load(const ColonizeUnit* s) {
+  int v = 100 * s->cargo_count;
+  for (int k = 0; k < COLONIZE_UNIT_CARGO_MAX; ++k) {
+    v += s->hold_goods_amount[k];
+  }
+  return v;
+}
+
+static int ai_euro_cheb(int ax, int ay, int bx, int by) {
+  const int dx = abs(ax - bx);
+  const int dy = abs(ay - by);
+  return dx > dy ? dx : dy;
+}
+
+static bool ai_euro_improved_frigate_guard(ColonizeTurnContext* ctx, ColonizeUnit* u, int nation_id) {
+  if (!ai_euro_improved(ctx, nation_id) || ai_euro_unit_kind(ctx->units, u) != UNITS_KIND_FRIGATE ||
+      units_remaining_mp(ctx->units, u->id) <= 0 || !ctx->map || !map_in_bounds(ctx->map, u->x, u->y) ||
+      ai_euro_hull_load(u) != 0 || (ctx->col1_ok && ctx->col1 && ctx->col1->head.game_options.woi)) {
+    return false;
+  }
+  int best = AI_EURO_HUNT_RANGE + 1;
+  int bx = -1;
+  int by = -1;
+  for (int i = 0; i < units_slot_end(ctx->units); ++i) {
+    const ColonizeUnit* p = &ctx->units->units[i];
+    if (!p->active || p->nation_id == nation_id || p->nation_id < 0 || p->nation_id > 3 ||
+        !map_in_bounds(ctx->map, p->x, p->y) || ai_euro_unit_kind(ctx->units, p) != UNITS_KIND_PRIVATEER) {
+      continue;
+    }
+    const int d = ai_euro_cheb(p->x, p->y, u->x, u->y);
+    if (d < best) {
+      best = d;
+      bx = p->x;
+      by = p->y;
+    }
+  }
+  if (bx < 0) {
+    /* No raider near: escort. */
+    int top = 0;
+    for (int i = 0; i < units_slot_end(ctx->units); ++i) {
+      const ColonizeUnit* s = &ctx->units->units[i];
+      if (!s->active || s->nation_id != nation_id || !map_in_bounds(ctx->map, s->x, s->y) ||
+          !ai_euro_is_cargo_ship_kind(ai_euro_unit_kind(ctx->units, s)) ||
+          ai_euro_cheb(s->x, s->y, u->x, u->y) > AI_EURO_ESCORT_RANGE) {
+        continue;
+      }
+      const int load = ai_euro_hull_load(s);
+      if (load <= top) {
+        continue;
+      }
+      bool guarded = false;
+      for (int k = 0; k < units_slot_end(ctx->units) && !guarded; ++k) {
+        const ColonizeUnit* g = &ctx->units->units[k];
+        guarded = g != u && g->active && g->nation_id == nation_id &&
+                  ai_euro_unit_kind(ctx->units, g) == UNITS_KIND_FRIGATE && map_in_bounds(ctx->map, g->x, g->y) &&
+                  ai_euro_cheb(g->x, g->y, s->x, s->y) <= 1;
+      }
+      if (!guarded) {
+        top = load;
+        bx = s->x;
+        by = s->y;
+      }
+    }
+    if (bx < 0) {
+      return false;
+    }
+    best = -1; /* escort: share the hull's tile */
+  }
+  const int id = u->id;
+  const int mp = units_remaining_mp(ctx->units, id);
+  if (best == -1 && u->x == bx && u->y == by) {
+    units_mp_exhaust(ctx->units, u); /* on station */
+  } else if (best >= 0 && best <= 1) {
+    ai_euro_try_attack(ctx, u, bx, by);
+  } else {
+    ai_euro_set_goto(u, AI_EURO_ACT_GOAL, bx, by);
+    ai_euro_goal_walk_479b(ctx, u);
+  }
+  u = units_get(ctx->units, id);
+  if (u && u->active && u->orders == AI_EURO_ACT_GOAL && u->goto_x == bx && u->goto_y == by) {
+    u->orders = UNITS_ORDER_NONE; /* the chase is re-aimed every act */
+  }
+  if (u && u->active && units_remaining_mp(ctx->units, id) == mp) {
+    units_mp_exhaust(ctx->units, u); /* no step and no attack: never re-act forever */
+  }
+  return true;
+}
+
 /* FUN_521d_5b66 for a hull. */
 void ai_euro_act_ship_dos(ColonizeTurnContext* ctx, ColonizeUnit* u, int nation_id) {
   const int id = u->id;
   /* No Europe-park arm: the wave pass never acts a hull at x >= 128 (13b0's
    * signed +0x3144 test, ai_euro.c), so a dock / lane hull never gets here. */
+  if (ai_euro_improved_frigate_guard(ctx, u, nation_id)) {
+    return;
+  }
   const int fresh = u->moves >= units_max_mp(ctx->units, id);
   int run_20e6 = 1;
   if (!fresh && u->orders == AI_EURO_ACT_GOAL) {

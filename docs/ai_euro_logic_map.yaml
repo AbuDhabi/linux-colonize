@@ -274,7 +274,7 @@ graphs:
         kind: decision
         label: WoI, or ship_cargo_totals > census_pop_proxy/2 + colony count?
         fn: ai_euro_europe.c:ai_euro_5d04_ship_buy_ladder
-        note: "MOD_AI_IMPROVEMENTS #1932: an improved nation drops the census_pop_proxy/2 term (gate = colony count)."
+        note: "MOD_AI_IMPROVEMENTS #1932: an improved nation drops the census_pop_proxy/2 term (gate = colony count). #1964: before this gate, an improved nation under 4 armed ships and 2 of its kind buys a Frigate (most colonists in colonies; plain price once a rival owns a Privateer) or a Privateer (the rest) out of twice the price in free gold; the RNG ladder's Frigate arm buys a Privateer for the weaker nations."
       - id: frig
         kind: decision
         label: frigate_threatened? → buy Frigate (5000)
@@ -540,6 +540,7 @@ graphs:
         kind: step
         label: "Ship -> ai_euro_act_ship_dos (5b66 + 20e6 hull path: LAB_3558 unload mask, colony-sail pick, delivery/4393 haul, 457e, LAB_4d2e scorer, then 479b_0972 goal walk); return"
         fn: ai_euro_act.c:ai_euro_act_ship_dos
+        note: "MOD_AI_IMPROVEMENTS #1965: an empty improved Frigate first runs ai_euro_improved_frigate_guard (attack an adjacent rival Privateer, chase one within 8, else share the tile of the richest own loaded cargo hull within 20 that no Frigate guards)."
         dos: FUN_521d_5b66 + FUN_521d_20e6 hull path
         status: dos
         note: "LAB_3558 unload tiles come from 06ae (ai_goals_pick_founding_tile_ex_w), which skips only settlement tiles; a landing beside a colony is legal (fresh 1591 two-turn, 2026-10-13)."

@@ -523,6 +523,24 @@ static int ai_euro_5d04_propose_ship_buy(
   return 1;
 }
 
+/* #1964: the purchase row of the warship an improved nation prefers: 5
+ * (Frigate) for the nation with the most colonists in colonies (ties count
+ * as strongest), else 4 (Privateer). */
+static int ai_euro_improved_warship_row(const ColonizeTurnContext* ctx, int nation_id) {
+  int pop[4] = {0};
+  for (int i = 0; ctx->colonies && i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* c = &ctx->colonies->colonies[i];
+    if (c->active && c->nation_id >= 0 && c->nation_id < 4) {
+      pop[c->nation_id] += colonies_headcount(c);
+    }
+  }
+  for (int n = 0; n < 4; ++n) {
+    if (pop[n] > pop[nation_id]) {
+      return 4;
+    }
+  }
+  return 5;
+}
 /*
  * Raw 92533-92567: ship-buy candidate ladder, gated on `!woi &&
  * ship_cargo_totals[n] <= census_pop_proxy[n]/2 + colony_counts[n]`
@@ -542,6 +560,31 @@ static int ai_euro_5d04_ship_buy_ladder(
    * stops at one cargo hold per colony, without DOS's half census on top;
    * at all-AI t300 its Europe-bound hulls sailed about half full. */
   const int proxy_half = ai_euro_improved(ctx, nation_id) ? 0 : stuff->census_pop_proxy[nation_id] >> 1;
+  /* MOD_AI_IMPROVEMENTS #1964 (not DOS): the #1932 hold cap and a standing
+   * cargo shortage kept the improved nation off the DOS warship arms (no
+   * Privateer in 42 runs at t300; DOS bought ~1.5 a nation). It keeps up to
+   * AI_EURO_WARSHIPS of its kind, bought out of twice the price in free gold
+   * (just the price for a Frigate once a rival owns a Privateer) while it
+   * has fewer than 4 armed ships like the DOS arm: the strongest
+   * nation Frigates, to guard its shipping and raid at war; the rest
+   * Privateers, to raid richer rivals at peace. ponytail: flat count and
+   * gold gate, not tuned. */
+  const int warship = ai_euro_improved(ctx, nation_id) ? ai_euro_improved_warship_row(ctx, nation_id) : 0;
+  /* A Frigate buyer facing a rival's Privateer pays only its price. */
+  bool warship_threatened = false;
+  for (int n = 0; n < 4 && warship == 5; ++n) {
+    warship_threatened |= n != nation_id && stuff->unit_type_counts[n][UNITS_KIND_PRIVATEER] != 0;
+  }
+  if (!woi && warship != 0 &&
+      stuff->unit_type_counts[nation_id][warship == 4 ? UNITS_KIND_PRIVATEER : UNITS_KIND_FRIGATE] <
+        AI_EURO_WARSHIPS &&
+      stuff->armed_ship_counts[nation_id] < 4 && europe_purchase_option_at(warship) &&
+      ai_euro_gold_free(ctx, nation_id) >= (warship_threatened ? 1L : 2L) * europe_purchase_option_at(warship)->gold) {
+    const int bought = ai_euro_5d04_propose_ship_buy(ctx, nation_id, warship);
+    if (bought != 0) {
+      return bought;
+    }
+  }
   if (woi || stuff->ship_cargo_totals[nation_id] >
              (uint32_t)(proxy_half + stuff->colony_counts[nation_id])) {
     return 0;
@@ -563,7 +606,7 @@ static int ai_euro_5d04_ship_buy_ladder(
   }
   if (candidate == 0 && stuff->armed_ship_counts[nation_id] < 8 &&
       dos_rng_range(ctx->rng, 0, 1) != 0 && f->no_clear_navy) {
-    candidate = ai_euro_5d04_propose_ship_buy(ctx, nation_id, 5);
+    candidate = ai_euro_5d04_propose_ship_buy(ctx, nation_id, warship != 0 ? warship : 5); /* #1964 */
   }
   if (candidate == 0 && dos_rng_range(ctx->rng, 0, 3) != 0) {
     candidate = ai_euro_5d04_propose_ship_buy(ctx, nation_id, 3);
