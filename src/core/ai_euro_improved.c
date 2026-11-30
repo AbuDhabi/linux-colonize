@@ -820,20 +820,108 @@ int ai_euro_improved_army_count(const ColonizeTurnContext* ctx, int nation) {
   return n;
 }
 
+/* How much of the full army an improved nation needs on continent `cont`,
+ * 0..100. Full (100) at war with a European power that has a colony or armed
+ * unit there, and for Spain where villages stand (its conquest army).
+ * Otherwise rival strength there — armed land units (a human's count 1.5x,
+ * as in DOS's 5952 threat scan) plus one per rival colony, which can arm its
+ * colonists — against the full army the nation's own colonists there call
+ * for. ponytail: a colony counts as one latent unit, whatever its size. */
+int ai_euro_improved_threat_pct(const ColonizeTurnContext* ctx, int nation, int cont) {
+  if (!ctx || !ctx->map || !ctx->colonies || !ctx->col1_ok || !ctx->col1 || nation < 0 || nation > 3) {
+    return 100;
+  }
+  const ColonizeCol1Save* col1 = ctx->col1;
+  if (nation == 2 && col1->tribe) { /* Spain */
+    for (uint16_t i = 0; i < col1->head.tribe_count; ++i) {
+      const ColonizeCol1Tribe* t = &col1->tribe[i];
+      if (t->nation_id >= 4 && t->nation_id <= 11 && map_continent_id_at(ctx->map, t->x, t->y) == cont) {
+        return 100;
+      }
+    }
+  }
+  bool war[4] = {false, false, false, false};
+  for (int n = 0; n < 4; ++n) {
+    war[n] = n != nation && ai_diplo_at_war(col1, nation, n);
+  }
+  int rival2 = 0; /* rival strength, doubled */
+  int own_pop = 0;
+  for (int i = 0; i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* c = &ctx->colonies->colonies[i];
+    if (!c->active || c->nation_id < 0 || c->nation_id > 3 || map_continent_id_at(ctx->map, c->x, c->y) != cont) {
+      continue;
+    }
+    if (c->nation_id == nation) {
+      own_pop += (int)c->population;
+    } else if (war[c->nation_id]) {
+      return 100;
+    } else {
+      rival2 += 2;
+    }
+  }
+  for (int i = 0; ctx->units && i < units_slot_end(ctx->units); ++i) {
+    const ColonizeUnit* u = &ctx->units->units[i];
+    if (!u->active || u->nation_id < 0 || u->nation_id > 3 || u->nation_id == nation || !units_is_on_map(u) ||
+        map_continent_id_at(ctx->map, u->x, u->y) != cont) {
+      continue;
+    }
+    const int dtype = ai_euro_20e6_dos_type(ctx->units, u);
+    if (ai_euro_20e6_type_combat(dtype) <= 1 || (dtype >= 0x0d && dtype <= 0x12)) {
+      continue;
+    }
+    if (war[u->nation_id]) {
+      return 100;
+    }
+    rival2 += u->nation_id == ctx->human_nation ? 3 : 2;
+  }
+  const int full2 = own_pop * (4 + (int)col1->head.difficulty) / 5; /* full army, doubled */
+  if (full2 <= 0 || rival2 >= full2) {
+    return rival2 > 0 || full2 <= 0 ? 100 : 0;
+  }
+  return rival2 * 100 / full2;
+}
+
 /* #1931: the army an improved nation keeps, (4 + difficulty) per ten
  * colonists in its colonies: 0.4 a colonist on Discoverer to 0.8 on Viceroy.
  * DOS's AI fields 0.6 to 0.9 a colonist on its treasury bump and free musket
- * bank (all-AI t300). ponytail: a flat ratio, no threat term. */
+ * bank (all-AI t300). #1967: per continent, scaled by its threat
+ * (ai_euro_improved_threat_pct), never under one per colony. */
 int ai_euro_improved_army_target(const ColonizeTurnContext* ctx, int nation) {
   if (!ctx || !ctx->colonies || !ctx->col1_ok || !ctx->col1) {
     return 0;
   }
-  int pop = 0;
+  enum { CONTS = 32 };
+  int cont[CONTS], pop[CONTS], cols[CONTS];
+  int nc = 0;
   for (int i = 0; i < COLONIZE_COLONIES_MAX; ++i) {
     const ColonizeColony* c = &ctx->colonies->colonies[i];
-    pop += c->active && c->nation_id == nation ? (int)c->population : 0;
+    if (!c->active || c->nation_id != nation) {
+      continue;
+    }
+    const int cid = ctx->map ? map_continent_id_at(ctx->map, c->x, c->y) : 0;
+    int k = 0;
+    while (k < nc && cont[k] != cid) {
+      ++k;
+    }
+    if (k == nc) {
+      if (nc == CONTS) {
+        k = CONTS - 1; /* ponytail: continents past 32 pool into the last */
+      } else {
+        cont[nc] = cid;
+        pop[nc] = cols[nc] = 0;
+        ++nc;
+      }
+    }
+    pop[k] += (int)c->population;
+    cols[k]++;
   }
-  return pop * (4 + (int)ctx->col1->head.difficulty) / 10;
+  int target = 0;
+  for (int k = 0; k < nc; ++k) {
+    const int pct = ctx->map ? ai_euro_improved_threat_pct(ctx, nation, cont[k]) : 100;
+    const int t = pop[k] * (4 + (int)ctx->col1->head.difficulty) * pct / 1000;
+    target += t > cols[k] ? t : cols[k];
+  }
+  return target;
 }
 
 bool ai_euro_improved_army_short(const ColonizeTurnContext* ctx, int nation) {

@@ -825,6 +825,8 @@ bool ai_euro_improved_war_enemy_near(
  * per ten colonists), and whether an improved nation is below it. */
 int ai_euro_improved_army_count(const ColonizeTurnContext* ctx, int nation);
 int ai_euro_improved_army_target(const ColonizeTurnContext* ctx, int nation);
+/* #1967: 0..100, how much of the full army continent `cont` calls for. */
+int ai_euro_improved_threat_pct(const ColonizeTurnContext* ctx, int nation, int cont);
 bool ai_euro_improved_army_short(const ColonizeTurnContext* ctx, int nation);
 /* #1932: an improved nation buys Artillery in Europe while it owns fewer
  * than a third of its standing army in guns and the price is below this. */

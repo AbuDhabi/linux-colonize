@@ -1393,6 +1393,15 @@ static void ai_euro_5952_labor_demand(
   if (n / 2 < want) {
     want = n / 2;
   }
+  /* MOD_AI_IMPROVEMENTS #1967 (not DOS): an improved nation garrisons a
+   * colony by its continent's threat, keeping one defender and the local
+   * threat seed (quota). */
+  if (ai_euro_improved(ctx, nation_id) && ctx->map) {
+    const int pct = ai_euro_improved_threat_pct(ctx, nation_id, map_continent_id_at(ctx->map, c->x, c->y));
+    const int keep = quota > 1 ? quota : 1;
+    const int scaled = (want * pct + 99) / 100;
+    want = scaled > keep ? scaled : (want < keep ? want : keep);
+  }
   if (col1 && col1->head.game_options.woi != 0) {
     want++; /* DS:0x5382 bit0 — War of Independence declared */
   }
@@ -1515,6 +1524,12 @@ static void ai_euro_5952_ai_flags(
   }
   if ((presence & 1) != 0 && ((presence & 6) != 0 && nation_id != 2) && wanted > 1) {
     wanted = 1;
+  }
+  /* MOD_AI_IMPROVEMENTS #1967 (not DOS): scaled by the continent's threat,
+   * never under one. */
+  if (ai_euro_improved(ctx, nation_id) && wanted > 1) {
+    const int scaled = (wanted * ai_euro_improved_threat_pct(ctx, nation_id, cont) + 99) / 100;
+    wanted = scaled > 1 ? scaled : 1;
   }
 
   /*

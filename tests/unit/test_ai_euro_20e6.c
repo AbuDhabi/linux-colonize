@@ -4566,6 +4566,37 @@ static int unit_improved_war_redeploy(void) {
   return 0;
 }
 
+/* #1967: the improved standing army scales with the continent's threat: one
+ * a colony with no rival there, the full (4 + difficulty) per ten colonists
+ * at war with a power whose colony stands there. */
+static int unit_improved_army_target_by_threat(void) {
+  int target[3] = {0, 0, 0};
+  for (int k = 0; k < 3; ++k) {
+    Fixture f;
+    if (fixture_init(&f, 1) != 0) return 1;
+    f.col1.head.difficulty = 4;
+    treasure_add_colony(&f, 0, 1, 5, 8);
+    treasure_add_colony(&f, 1, 1, 12, 8);
+    f.colonies.colonies[0].population = 10;
+    f.colonies.colonies[1].population = 10;
+    if (k > 0) {
+      treasure_add_colony(&f, 2, 0, 9, 8);
+    }
+    if (k > 1) {
+      ai_diplo_declare_war(&f.col1, 1, 0);
+    }
+    for (int i = 0; i < units_slot_end(&f.units); ++i) {
+      f.units.units[i].active = false; /* only colonies count here */
+    }
+    target[k] = ai_euro_improved_army_target(&f.ctx, 1);
+    fixture_free(&f);
+  }
+  if (target[0] != 2) return fail("no rival: one defender a colony");
+  if (target[1] != 2) return fail("one peaceful rival colony: still one a colony");
+  if (target[2] != 16) return fail("at war with a power on the continent: the full army");
+  return 0;
+}
+
 /* Artillery sally (not DOS): on its own colony with a second armed unit, an
  * improved nation's Artillery scores an enemy in the open; DOS zeroes the
  * odds (-999). */
@@ -5782,6 +5813,7 @@ static const TestCase k_cases[] = {
     {"unit_improved_colonist_joins_small_colony", unit_improved_colonist_joins_small_colony},
     {"unit_improved_colonist_founds_before_filling", unit_improved_colonist_founds_before_filling},
     {"unit_improved_war_redeploy", unit_improved_war_redeploy},
+    {"unit_improved_army_target_by_threat", unit_improved_army_target_by_threat},
     {"unit_improved_artillery_sally_scores", unit_improved_artillery_sally_scores},
     {"unit_improved_found_skips_war_enemy", unit_improved_found_skips_war_enemy},
     {"unit_foreign_colony_military_goal_gates", unit_foreign_colony_military_goal_gates},

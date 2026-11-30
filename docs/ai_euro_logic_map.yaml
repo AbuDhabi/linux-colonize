@@ -919,7 +919,7 @@ graphs:
         fn: ai_euro_goals.c:ai_euro_5952_colony_prelude
         dos: FUN_5952_035e 11×11 scan
         status: dos
-        note: Prelude stage of the colony tick (ai_euro_5952_colony_prelude, raw 94097-94352) — threat seed, Indian war-declare block, ai_flags refresh, absorption/equip. Floor from building chain rows 0-2; outside>0x32; stance nibble; WoI and SMALL_AI colony adjustments; Indian war-declare block lives in ai_contact.c.
+        note: Prelude stage of the colony tick (ai_euro_5952_colony_prelude, raw 94097-94352) — threat seed, Indian war-declare block, ai_flags refresh, absorption/equip. Floor from building chain rows 0-2; outside>0x32; stance nibble; WoI and SMALL_AI colony adjustments; Indian war-declare block lives in ai_contact.c. MOD_AI_IMPROVEMENTS #1967 (not DOS): an improved nation scales the garrison want (+0x8e) and wanted defenders (SHORT_DEFENDERS) by ai_euro_improved_threat_pct of the colony continent, keeping one defender and the local threat seed.
       - id: d_flags
         kind: call
         label: Refresh colony ai_flags — field tallies, NEEDS_COLONISTS, WANTS_PIONEER_WORK (blockade bits come from the EOT census)
