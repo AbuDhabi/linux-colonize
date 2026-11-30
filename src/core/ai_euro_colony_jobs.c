@@ -2836,6 +2836,51 @@ COLONIZE_INTERNAL AiEuro5952CascadeStatus ai_euro_5952_cascade_town(AiEuro5952Ca
       return AI_EURO_5952_CASCADE_RETURN;
     }
   }
+  /* MOD_AI_IMPROVEMENTS (not DOS): a Shop doubles each worker of an export
+   * craft (colony_prod_manufacturing_output_row re-adds the class tag), so a
+   * colony that works, grows or stocks a craft's input upgrades that House
+   * first (#1960). A Factory (Adam Smith) adds half again and takes two
+   * inputs for three goods, worth its cost where two work the Shop or the
+   * input runs 8+ a turn or 100 in store (#1961). The most input wins; a
+   * pick out of reach (no Smith, pop, tools) falls to the next. The DOS
+   * cascade only reaches its chain upgrades past the town and military
+   * bands (0.1-1.9 Shops a game). */
+  if (ai_euro_improved(ctx, s->nation)) {
+    int score[6] = {0};
+    for (int i = 2; i < 6; ++i) { /* furs, rum, cigars, cloth */
+      const AiEuro5952Craft* r = &k_5952_craft[i];
+      const int owned = ai_euro_5952_chain_owned(s->pool, col, r->chain, NULL, NULL);
+      int working = 0;
+      for (int k = 0; k < col->colonist_count && k < COLONIZE_COLONY_POP_MAX; ++k) {
+        working += col->colonists[k].active &&
+                   colonies_colonist_occupation_job(s->pool, &col->colonists[k]) == r->job;
+      }
+      const int in = gross[r->cargo];
+      const int stock = col->stock[r->cargo];
+      const bool want = owned == 1 ? (working > 0 || in >= 4 || stock >= 50)
+                      : owned == 2 ? (working >= 2 || in >= 8 || stock >= 100)
+                                   : false;
+      score[i] = want ? in + stock / 25 + working * 3 + 1 : 0;
+    }
+    for (;;) {
+      int best = -1;
+      for (int i = 2; i < 6; ++i) {
+        if (score[i] > 0 && (best < 0 || score[i] > score[best])) {
+          best = i;
+        }
+      }
+      if (best < 0) {
+        break;
+      }
+      score[best] = 0;
+      const AiEuro5952Craft* r = &k_5952_craft[best];
+      const int next = r->root + ai_euro_5952_chain_owned(s->pool, col, r->chain, NULL, NULL);
+      const int idx = ai_euro_5952_bld_index(s->pool, next);
+      if (idx >= 0 && ai_euro_5952_can_build(s, idx) && ai_euro_5952_try_build(s, next) == 0) {
+        return AI_EURO_5952_CASCADE_RETURN;
+      }
+    }
+  }
   /* MOD_AI_IMPROVEMENTS (#1867): the Custom House sells surplus without a
    * hull (europe_custom_house_autosell_ex_w), so an improved colony wants one
    * from pop 4 (DOS: pop 6 and a rival warship near, or pop 12). */

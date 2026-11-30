@@ -607,6 +607,78 @@ static int case_improved_small_colony_not_idle(void) {
 }
 
 /*
+ * #1960: an improved colony with only its craft Houses, stocking furs,
+ * upgrades the Fur Trader's House to the Trading Post (a Shop doubles each
+ * worker) before the town band's later picks; the DOS cascade does not.
+ */
+static int case_improved_shop_for_stocked_input(void) {
+  Fx f;
+  if (fx_build(&f, 5) != 0) {
+    return 1;
+  }
+  own_all_before_naval(&f);
+  own(&f, "Weaver's House");
+  own(&f, "Tobacconist's House");
+  own(&f, "Rum Distiller's House");
+  own(&f, "Fur Trader's House");
+  f.col->stock[COLONIZE_CARGO_TOOLS] = 100;
+  f.col->stock[COLONIZE_CARGO_FURS] = 100;
+  const int post = bld(&f, "Fur Trading Post");
+  mods_campaign_set(0);
+  ai_euro_5952_build_cascade(&f.ctx, f.col);
+  const int dos_pick = f.col->building_in_production;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  f.col->building_in_production = -1;
+  ai_euro_5952_build_cascade(&f.ctx, f.col);
+  const int mod_pick = f.col->building_in_production;
+  mods_campaign_set(0);
+  fx_done(&f);
+  if (post < 0 || dos_pick == post) {
+    return fail("DOS cascade picked the Fur Trading Post (or fixture lacks it)");
+  }
+  if (mod_pick != post) {
+    return fail("improved colony stocking furs did not pick the Fur Trading Post");
+  }
+  return 0;
+}
+
+/*
+ * #1961: with Adam Smith in, an improved colony whose Fur Trading Post holds
+ * 100 furs builds the Fur Factory; without him it stays on the Shop.
+ */
+static int case_improved_factory_with_smith(void) {
+  Fx f;
+  if (fx_build(&f, 8) != 0) {
+    return 1;
+  }
+  own_all_before_naval(&f);
+  own(&f, "Weaver's House");
+  own(&f, "Tobacconist's House");
+  own(&f, "Rum Distiller's House");
+  own(&f, "Fur Trader's House");
+  own(&f, "Fur Trading Post");
+  f.col->stock[COLONIZE_CARGO_TOOLS] = 100;
+  f.col->stock[COLONIZE_CARGO_FURS] = 100;
+  const int factory = bld(&f, "Fur Factory");
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  ai_euro_5952_build_cascade(&f.ctx, f.col);
+  const int no_smith = f.col->building_in_production;
+  f.col1.nation[NATION].founding_fathers[FF_ADAM_SMITH / 8] |= (uint8_t)(1u << (FF_ADAM_SMITH % 8));
+  f.col->building_in_production = -1;
+  ai_euro_5952_build_cascade(&f.ctx, f.col);
+  const int smith = f.col->building_in_production;
+  mods_campaign_set(0);
+  fx_done(&f);
+  if (factory < 0 || no_smith == factory) {
+    return fail("Fur Factory picked without Adam Smith (or fixture lacks it)");
+  }
+  if (smith != factory) {
+    return fail("improved colony with Smith and 100 furs did not pick the Fur Factory");
+  }
+  return 0;
+}
+
+/*
  * MOD_AI_IMPROVEMENTS (#1863): no tools gift at completion, so an improved
  * colony short of the Artillery's tools, with no tools made and no
  * Blacksmith's House with ore, starts no unit. #1882: it spends the hammers
@@ -2481,6 +2553,8 @@ static const TestCase k_cases[] = {
   {"case_naval_capable_without_factory", case_naval_capable_without_factory},
   {"case_improved_unit_needs_tools_source", case_improved_unit_needs_tools_source},
   {"case_improved_small_colony_not_idle", case_improved_small_colony_not_idle},
+  {"case_improved_shop_for_stocked_input", case_improved_shop_for_stocked_input},
+  {"case_improved_factory_with_smith", case_improved_factory_with_smith},
   {"case_privateer_pick", case_privateer_pick},
   {"case_frigate_pick", case_frigate_pick},
   {"case_artillery_pick", case_artillery_pick},
