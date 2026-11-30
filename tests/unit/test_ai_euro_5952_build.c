@@ -1673,6 +1673,30 @@ static int case_improved_inland_custom_house(void) {
   return 0;
 }
 
+/* #1962: an improved colony with a good it makes at 60% of its room builds
+ * the Warehouse; imported tools alone (head_with gives 100) do not count,
+ * and the DOS head band builds none. */
+static int case_improved_warehouse_for_full_goods(void) {
+  /* {improved, furs, picks Warehouse} */
+  static const int rows[][3] = {{1, 60, 1}, {1, 59, 0}, {0, 60, 0}};
+  for (size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+    Fx f;
+    if (fx_build(&f, 2) != 0) {
+      return 1;
+    }
+    f.col->stock[COLONIZE_CARGO_FURS] = rows[i][1];
+    int got = -1;
+    (void)head_with(&f, rows[i][0], true, &got);
+    const int wh = bld(&f, "Warehouse");
+    fx_done(&f);
+    if ((got == wh) != (rows[i][2] != 0)) {
+      fprintf(stderr, "warehouse row %zu: got %d\n", i, got);
+      return fail("improved Warehouse arm");
+    }
+  }
+  return 0;
+}
+
 /* #1906: one Wagon Train per two inland colonies on the continent. */
 static int case_improved_inland_wagon_wanted(void) {
   Fx f;
@@ -2554,6 +2578,7 @@ static const TestCase k_cases[] = {
   {"case_improved_unit_needs_tools_source", case_improved_unit_needs_tools_source},
   {"case_improved_small_colony_not_idle", case_improved_small_colony_not_idle},
   {"case_improved_shop_for_stocked_input", case_improved_shop_for_stocked_input},
+  {"case_improved_warehouse_for_full_goods", case_improved_warehouse_for_full_goods},
   {"case_improved_factory_with_smith", case_improved_factory_with_smith},
   {"case_privateer_pick", case_privateer_pick},
   {"case_frigate_pick", case_frigate_pick},

@@ -2783,6 +2783,25 @@ COLONIZE_INTERNAL AiEuro5952CascadeStatus ai_euro_5952_cascade_head(AiEuro5952Ca
       return AI_EURO_5952_CASCADE_RETURN;
     }
   }
+  /* MOD_AI_IMPROVEMENTS #1962 (not DOS): goods past the warehouse cap are
+   * lost (32 cargos a game at the cap at t300, horses among them), so any
+   * colony with a good it makes or breeds at 60% of its room builds the
+   * Warehouse, then the Expansion. Not food (it grows a colonist) nor the
+   * imports that land in 100-lots and get used (tools, muskets, trade goods).
+   * DOS waits for pop 6 (pop / 6 levels) and the idle fill. */
+  if (ai_euro_improved(s->ctx, s->nation)) {
+    for (int k = 1; k < COLONIZE_CARGO_COUNT; ++k) {
+      if (k == COLONIZE_CARGO_TOOLS || k == COLONIZE_CARGO_MUSKETS || k == COLONIZE_CARGO_TRADE_GOODS) {
+        continue;
+      }
+      if (col->stock[k] * 5 >= colonies_warehouse_capacity(s->pool, col, k) * 3) {
+        if (ai_euro_5952_try_build(s, 0x10) == 0) { /* Warehouse (Expansion) */
+          return AI_EURO_5952_CASCADE_RETURN;
+        }
+        break;
+      }
+    }
+  }
   /* MOD_AI_IMPROVEMENTS #1906 (not DOS): an inland colony has no hull to sell
    * through, so it wants its Custom House before the pop-4 stop below. */
   if ((col->colony_flags & COLONIZE_COLONY_FLAG_COASTAL) == 0 && ai_euro_improved(s->ctx, s->nation) &&
