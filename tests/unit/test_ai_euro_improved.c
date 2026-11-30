@@ -911,6 +911,59 @@ static int case_income_average(void) {
   return rc;
 }
 
+/* #1959: the mission colony is the one where a Firebrand Preacher makes
+ * most (Cathedral, then a standing Church, then SoL, then size); a nation
+ * with more than three Firebrand Preachers seated gets one per three. */
+static int case_mission_colony(void) {
+  ColonizeMsgCatalog names;
+  assets_msg_init(&names);
+  static ColonizeColonyPool pool;
+  colonies_init(&pool);
+  if (!assets_msg_load_file(&names, "COLONIZE/NAMES.TXT") || !colonies_load_buildings(&pool, &names)) {
+    fprintf(stderr, "mission_colony: fixture load failed\n");
+    return 1;
+  }
+  static ColonizeCol1Save col1;
+  memset(&col1, 0, sizeof(col1));
+  const int pops[3] = {6, 4, 2};
+  for (int i = 0; i < 3; ++i) {
+    ColonizeColony* c = &pool.colonies[i];
+    c->active = true;
+    c->id = i;
+    c->nation_id = 1;
+    c->colonist_count = pops[i];
+    for (int s = 0; s < pops[i]; ++s) {
+      c->colonists[s].active = true;
+    }
+  }
+  ColonizeColony* big = &pool.colonies[0];
+  ColonizeColony* small = &pool.colonies[1];
+  int rc = 0;
+  if (!ai_euro_mission_colony(&pool, &col1, big) || ai_euro_mission_colony(&pool, &col1, small) ||
+      ai_euro_mission_colony(&pool, &col1, &pool.colonies[2])) {
+    fprintf(stderr, "mission_colony: no Church, want the bigger colony only\n");
+    rc = 1;
+  }
+  small->has_building[colonies_building_row(&pool, COLONY_BUILDING_CHURCH)] = true;
+  if (ai_euro_mission_colony(&pool, &col1, big) || !ai_euro_mission_colony(&pool, &col1, small)) {
+    fprintf(stderr, "mission_colony: want the colony with the Church\n");
+    rc = 1;
+  }
+  big->has_building[colonies_building_row(&pool, COLONY_BUILDING_CATHEDRAL)] = true;
+  if (!ai_euro_mission_colony(&pool, &col1, big) || ai_euro_mission_colony(&pool, &col1, small)) {
+    fprintf(stderr, "mission_colony: want the colony with the Cathedral\n");
+    rc = 1;
+  }
+  for (int s = 0; s < 4; ++s) {
+    big->colonists[s].profession = COLONIZE_PROF_PREACHER;
+  }
+  if (!ai_euro_mission_colony(&pool, &col1, big) || !ai_euro_mission_colony(&pool, &col1, small)) {
+    fprintf(stderr, "mission_colony: four Firebrand Preachers, want two mission colonies\n");
+    rc = 1;
+  }
+  return rc;
+}
+
 static const TestCase k_cases[] = {
   {"colony_focus_small_cash", case_colony_focus_small_cash},
   {"pjob_resume", case_pjob_resume},
@@ -930,5 +983,6 @@ static const TestCase k_cases[] = {
   {"craft_needs_inputs", case_craft_needs_inputs},
   {"upkeep_reserve", case_upkeep_reserve},
   {"income_average", case_income_average},
+  {"mission_colony", case_mission_colony},
 };
 TEST_MAIN_WRAPPED(k_cases, diag_init(0, NULL), diag_shutdown())

@@ -519,6 +519,12 @@ int ai_euro_expert_target(const ColonizeTurnContext* ctx, const ColonizeUnit* u,
       const int spare = gross[COLONIZE_CARGO_FOOD] - demand[COLONIZE_CARGO_FOOD] +
                         food_walking * AI_EURO_EXPERT_FOOD_STEP;
       score = spare * 4 + dist;
+    } else if (job == COLONIZE_PROF_PREACHER) {
+      /* A Firebrand Preacher goes to a mission colony with a Church seat. */
+      if (!ai_euro_mission_colony(ctx->colonies, ctx->col1_ok ? ctx->col1 : NULL, c) ||
+          experts + walking >= COLONIZE_BUILDING_MAX_WORKERS || !colony_governor_feeds_one_more(&w, c)) {
+        continue;
+      }
     } else if (amateurs - walking <= 0 || !colony_governor_feeds_one_more(&w, c)) {
       continue;
     }
@@ -528,6 +534,49 @@ int ai_euro_expert_target(const ColonizeTurnContext* ctx, const ColonizeUnit* u,
     }
   }
   return best >= 0 ? best : fallback;
+}
+
+/* ===== Mission colonies ===== */
+
+/* Crosses are the nation's, so they are worked where a Firebrand Preacher
+ * makes most: a Cathedral doubles him, then a standing Church (so the pick
+ * holds while SoL moves), then SoL adds to him, then size. -1: under 3
+ * colonists, too few to spare one. */
+static int ai_euro_mission_score(const ColonizeColonyPool* pool, const ColonizeCol1Save* col1, const ColonizeColony* c) {
+  const int pop = colonies_headcount(c);
+  if (pop < 3) {
+    return -1;
+  }
+  const bool cathedral = colonies_has_building_row(pool, c, COLONY_BUILDING_CATHEDRAL);
+  const bool church = cathedral || colonies_has_building_row(pool, c, COLONY_BUILDING_CHURCH);
+  return (cathedral ? 100000 : 0) + (church ? 10000 : 0) + (6 + colony_prod_sol_bonus(col1, c)) * 100 + pop;
+}
+
+bool ai_euro_mission_colony(const ColonizeColonyPool* pool, const ColonizeCol1Save* col1, const ColonizeColony* col) {
+  if (!pool || !col || !col->active) {
+    return false;
+  }
+  const int mine = ai_euro_mission_score(pool, col1, col);
+  if (mine < 0) {
+    return false;
+  }
+  int firebrands = 0;
+  int better = 0;
+  for (int i = 0; i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* o = &pool->colonies[i];
+    if (!o->active || o->nation_id != col->nation_id) {
+      continue;
+    }
+    for (int s = 0; s < o->colonist_count && s < COLONIZE_COLONY_POP_MAX; ++s) {
+      firebrands += o->colonists[s].active && o->colonists[s].profession == COLONIZE_PROF_PREACHER;
+    }
+    if (o != col) {
+      const int sc = ai_euro_mission_score(pool, col1, o);
+      better += sc > mine || (sc == mine && o->id < col->id);
+    }
+  }
+  const int want = firebrands > 3 ? (firebrands + 2) / 3 : 1; /* a Church seats three */
+  return better < want;
 }
 
 #define AI_EURO_GRADUATE_RANGE 8 /* tiles: "a colony nearby" for #1958 */

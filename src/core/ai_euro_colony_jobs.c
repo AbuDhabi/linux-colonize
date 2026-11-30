@@ -2819,6 +2819,23 @@ COLONIZE_INTERNAL AiEuro5952CascadeStatus ai_euro_5952_cascade_town(AiEuro5952Ca
       return AI_EURO_5952_CASCADE_RETURN;
     }
   }
+  /* MOD_AI_IMPROVEMENTS (not DOS): the Chapel seats no preacher, so an
+   * improved mission colony (ai_euro_mission_colony) builds the Church its
+   * crosses need, and the Cathedral once two preach there (DOS reaches the
+   * Church only through the idle fill: 5% of AI colonies had one at t300). */
+  if (ai_euro_improved(ctx, s->nation) && ai_euro_mission_colony(s->pool, s->col1, col)) {
+    if (ai_euro_5952_try_build(s, 0x25) == 0) {
+      return AI_EURO_5952_CASCADE_RETURN;
+    }
+    int preaching = 0;
+    for (int i = 0; i < col->colonist_count && i < COLONIZE_COLONY_POP_MAX; ++i) {
+      preaching += col->colonists[i].active &&
+                   colonies_colonist_occupation_job(s->pool, &col->colonists[i]) == COLONIZE_PROF_PREACHER;
+    }
+    if (preaching >= 2 && ai_euro_5952_try_build(s, 0x26) == 0) {
+      return AI_EURO_5952_CASCADE_RETURN;
+    }
+  }
   /* MOD_AI_IMPROVEMENTS (#1867): the Custom House sells surplus without a
    * hull (europe_custom_house_autosell_ex_w), so an improved colony wants one
    * from pop 4 (DOS: pop 6 and a rival warship near, or pop 12). */
@@ -4277,6 +4294,20 @@ static void ai_euro_colony_tick_run(
         ai_euro_5952_build_cascade_for_owner(ctx, col, t.improvement_owner);
       }
       colony_governor_seat_w(&t.world, col->id, ai_euro_colony_focus(ctx, col));
+      /* A Firebrand Preacher not preaching outside a mission colony leaves
+       * for one nearby with a Church seat (the #1958 graduate rules). */
+      if (whole_tick && !ai_euro_mission_colony(ctx->colonies, ctx->col1_ok ? ctx->col1 : NULL, col)) {
+        int slot[3];
+        int prof[3];
+        int nf = 0;
+        for (int i = 0; i < col->colonist_count && i < COLONIZE_COLONY_POP_MAX && nf < 3; ++i) {
+          if (col->colonists[i].active && col->colonists[i].profession == COLONIZE_PROF_PREACHER) {
+            slot[nf] = i;
+            prof[nf++] = COLONIZE_PROF_PREACHER;
+          }
+        }
+        ai_euro_improved_place_graduates(&t.world, col, slot, prof, nf);
+      }
       ai_euro_5952_specialist_arms(
         ctx, col, col->colonist_count < COLONIZE_COLONY_POP_MAX ? col->colonist_count : COLONIZE_COLONY_POP_MAX
       );

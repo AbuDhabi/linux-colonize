@@ -51,6 +51,8 @@
  * per-turn gain one project's worth of hammers buys. ponytail: flat payback,
  * not the turns left in the game. */
 #define GOV_PROJECT_PAYBACK 20.0
+/* A colonist, in governor weight: 200 food at the base food weight 2.5. */
+#define GOV_COLONIST_WORTH 500.0
 /* A convert indoors makes a third of a free colonist; in the field he gets
  * +1. Per turn, so the swaps send converts out unless indoors pays clearly. */
 #define GOV_CONVERT_INDOORS 3.0
@@ -715,6 +717,19 @@ static void gov_weights(const ColonizeWorld* w, const ColonizeColony* col, int g
   /* Horses: half again what the governor pays for food (breeding eats the
    * surplus 1:1); the warehouse cap still stops them counting when full. */
   wt->goods[COLONIZE_CARGO_HORSES] = 1.5 * wt->goods[COLONIZE_CARGO_FOOD];
+  /* MOD_AI_IMPROVEMENTS (not DOS): an improved AI mission colony
+   * (ai_euro_mission_colony), or any with a Church standing to seat
+   * preachers, prices a cross at the colonist it buys, GOV_COLONIST_WORTH
+   * over the nation's crosses needed. At the flat 0.5 no AI colonist ever preached (42 runs at t300:
+   * none in a Church, needed ~100). */
+  if (improved && w->col1_ok && w->col1 && col->nation_id >= 0 && col->nation_id < 4 &&
+      (ai_euro_mission_colony(w->colonies, w->col1, col) ||
+       colonies_has_building_row(w->colonies, col, COLONY_BUILDING_CHURCH) ||
+       colonies_has_building_row(w->colonies, col, COLONY_BUILDING_CATHEDRAL))) {
+    const int need = w->col1->nation[col->nation_id].needed_crosses;
+    const double per = need > 0 ? GOV_COLONIST_WORTH / need : 0.0;
+    wt->crosses = per > wt->crosses ? per : wt->crosses;
+  }
   /* Crosses only draw immigrants, and Europe sends none once the war is on. */
   if (w->col1_ok && w->col1 && w->col1->head.game_options.woi) {
     wt->crosses = 0.0;

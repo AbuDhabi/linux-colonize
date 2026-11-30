@@ -201,6 +201,10 @@ bool ai_euro_improved_nation(const ColonizeCol1Save* col1, int human_nation, int
 void ai_euro_improved_place_graduates(
   const ColonizeWorld* w, ColonizeColony* c, const int* slot, const int* prof, int n
 );
+/* Preaching (not DOS): whether `col` is one of its nation's mission
+ * colonies, where a Firebrand Preacher makes most crosses (Cathedral, SoL);
+ * one per three Firebrand Preachers the nation seats, at least one. */
+bool ai_euro_mission_colony(const ColonizeColonyPool* pool, const ColonizeCol1Save* col1, const ColonizeColony* col);
 /* #1917: gold an improved nation keeps back for building upkeep
  * (MOD_BUILDING_UPKEEP); 0 for anyone else or with that mod off. */
 enum { AI_EURO_UPKEEP_RESERVE_TURNS = 4 };
