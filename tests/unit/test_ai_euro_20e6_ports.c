@@ -1080,6 +1080,7 @@ static int improved_plot_cap_is_population(void) {
   ai_euro_pjob_reset();
   map_tile_set_plowed(&f.map, 7, 7, true);
   map_tile_set_road(&f.map, 9, 9, true);
+  map_tile_set_plowed(&f.map, 8, 8, true); /* the centre: nothing to post there */
   int owner = -1;
   int plot = -1;
   ai_euro_5952_improve_best_plot(&f.ctx, col, &owner, &plot);
@@ -1104,6 +1105,69 @@ static int improved_plot_cap_is_population(void) {
   mods_campaign_set(0);
   fixture_free(&f);
   return rc;
+}
+
+/* An improved colony clears a forest centre first, then plows it; a forest
+ * centre with a special resource stays. Whether a job (a clear on forest, a
+ * plow on cleared land) is posted on the centre of a colony at (x, y) on
+ * forested prairie, cleared prairie when `cleared`. */
+static int improved_centre_job_at(int x, int y, bool cleared) {
+  Fixture f;
+  if (fixture_init(&f, 1) != 0) {
+    return -1;
+  }
+  for (size_t i = 0; i < f.map.tile_count; ++i) {
+    f.map.terrain[i] = cleared ? 3 : 3 | 8;
+    f.map.layer3[i] = 0xf1;
+    f.map.seen[i] = 0xff;
+  }
+  ColonizeColony* col = fx_colony_add(&f.colonies, 1, x, y, 3);
+  col->ai_flags |= COLONIZE_COLONY_AI_WANTS_PIONEER_WORK;
+  f.col1.player[1].control = 1;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  ai_euro_pjob_reset();
+  int owner = -1;
+  int plot = -1;
+  ai_euro_5952_improve_best_plot(&f.ctx, col, &owner, &plot);
+  const int kind = ai_euro_pjob_listed(1, x, y);
+  ai_euro_pjob_reset();
+  mods_campaign_set(0);
+  fixture_free(&f);
+  return kind;
+}
+
+static int improved_clears_centre_unless_special(void) {
+  Fixture f;
+  if (fixture_init(&f, 1) != 0) {
+    return 1;
+  }
+  for (size_t i = 0; i < f.map.tile_count; ++i) {
+    f.map.terrain[i] = 3 | 8;
+  }
+  int plain_x = -1, plain_y = -1, res_x = -1, res_y = -1;
+  for (int y = 4; y < 12; ++y) {
+    for (int x = 4; x < 12; ++x) {
+      if (map_dos_resource_at(&f.map, x, y) != -1) {
+        res_x = x, res_y = y;
+      } else {
+        plain_x = x, plain_y = y;
+      }
+    }
+  }
+  fixture_free(&f);
+  if (plain_x < 0 || res_x < 0) {
+    return fail("fixture: want a forest tile with and one without a special");
+  }
+  if (improved_centre_job_at(plain_x, plain_y, false) != 1) {
+    return fail("forest centre: want a clear posted");
+  }
+  if (improved_centre_job_at(plain_x, plain_y, true) != 1) {
+    return fail("cleared centre: want a plow posted");
+  }
+  if (improved_centre_job_at(res_x, res_y, false) != 0) {
+    return fail("forest centre with a special: no clear");
+  }
+  return 0;
 }
 
 /* #1907: an improved colony ringed by plowed plains posts no road there (it
@@ -1203,6 +1267,7 @@ static const TestCase k_cases[] = {
     {"improve_gate_reads_tools_latch", improve_gate_reads_tools_latch},
     {"improved_road_only_where_it_pays", improved_road_only_where_it_pays},
     {"improved_plot_cap_is_population", improved_plot_cap_is_population},
+    {"improved_clears_centre_unless_special", improved_clears_centre_unless_special},
     {"road_connect_far_one_axis_fixed", road_connect_far_one_axis_fixed},
     {"assemble_boards_whole_reserved_hull", assemble_boards_whole_reserved_hull},
     {"assemble_ignores_empty_hold_sentinel", assemble_ignores_empty_hold_sentinel},

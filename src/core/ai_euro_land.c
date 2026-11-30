@@ -243,6 +243,23 @@ static uint8_t ai_euro_improved_plot_action(
   return (no_road && ai_euro_improved_road_pays(cls_p, job)) ? PIONEER_PLAN_ROAD : 0;
 }
 
+/* MOD_AI_IMPROVEMENTS (not DOS): the Pioneer job for the colony's own tile.
+ * Its food is 2 under forest, 3 cleared, 4 plowed (colony_yield_town_commons),
+ * and the DOS improve arm only scans the ring, so 88% of AI colonies kept a
+ * forest centre (42 runs at t300). A forest with a special resource (Game,
+ * Beaver, ...) stays. 0 = nothing to post. */
+static uint8_t ai_euro_improved_centre_action(const ColonizeTurnContext* ctx, const ColonizeColony* col) {
+  bool clearing = false;
+  if (ai_euro_pjob_listed(col->nation_id, col->x, col->y) ||
+      !units_pioneer_tile_can_clear_or_plow(ctx->map, col->x, col->y, &clearing)) {
+    return 0;
+  }
+  if (clearing && map_dos_resource_at(ctx->map, col->x, col->y) != -1) {
+    return 0;
+  }
+  return clearing ? PIONEER_PLAN_CLEAR : PIONEER_PLAN_PLOW;
+}
+
 /* MOD_AI_IMPROVEMENTS #1936 (not DOS): ring plots already plowed or roaded,
  * or with a Pioneer job posted. A cleared forest leaves no mark (the clear
  * only rewrites the terrain type), so it counts once it is plowed; a road
@@ -354,6 +371,13 @@ void ai_euro_5952_improve_best_plot(
   const int presence = ai_euro_20e6_presence_95f2(ctx, nation, colony_cid);
   const long purse = ai_euro_gold_free(ctx, nation); /* #1917 */
   const int ring = colonies_work_plot_count(ctx->colonies, col);
+  if (improved) {
+    const uint8_t centre = ai_euro_improved_centre_action(ctx, col);
+    if (centre != 0) {
+      ai_euro_pjob_post(nation, col->x, col->y, centre);
+      return; /* the centre first: its food needs no colonist */
+    }
+  }
   if (improved && ai_euro_improved_plot_count(ctx, col, ring) >= (int)col->population) {
     return; /* #1936: no more improved or planned plots than colonists */
   }

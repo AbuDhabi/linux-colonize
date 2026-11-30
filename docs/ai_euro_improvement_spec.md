@@ -728,3 +728,5 @@ Shops, 2026-11-30 (#1960, user): a Shop doubles each craft worker (the class tag
 
 Warehouses and horses, 2026-11-30 (#1962, user): an improved colony with a good it makes or breeds at 60% of its room builds the Warehouse, then the Expansion, from the head band (DOS: pop / 6 levels from pop 6, and the idle fill). Imports that land in 100-lots (tools, muskets, trade goods) do not count. Campaign starts (42, t300): Expansions 0.5 to 6.2 a game, goods at the cap 19.0 to 18.5, everything else level. Buying a 100-lot of horses for each coastal colony with no breeding pair and 2+ food to spare, as for tools and muskets, cut colonies without horses 16 to 9 and raised Dragoons 16%, but spent the ship reserve: hulls -9%, colonists -6.2%, sales -13%; dropped.
 
+Colony tile, 2026-11-30 (#1963, user): the DOS improve arm scans only the ring, so an AI colony kept its forest centre (2 food and furs). An improved colony posts the centre's Pioneer job before any ring plot: clear a forest (not one with a special resource), then plow, for 4 food and the crop of the cleared land. Benchmark: forest centres 88% to 24%, colonists +6%, sales +15%.
+
