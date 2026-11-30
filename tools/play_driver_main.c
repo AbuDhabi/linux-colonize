@@ -2340,7 +2340,12 @@ static bool command(char* line) {
     print_colonies();
   } else if (strcmp(op, "govern") == 0) {
     /* MOD_COLONY_GOVERNOR's end-of-turn pass now, without ending the turn.
-     * `govern G` first hands every human colony governor G. */
+     * `govern G` first hands every human colony governor G, and turns the
+     * mod on for the campaign if it is off (else the pass does nothing). */
+    if (argc > 1 && !mods_on(MOD_COLONY_GOVERNOR)) {
+      mods_campaign_set(mods_campaign_mask() | (1u << MOD_COLONY_GOVERNOR));
+      printf("NOTE mods.colony_governor turned on for this campaign\n");
+    }
     for (int i = 0; argc > 1 && i < COLONIZE_COLONIES_MAX; ++i) {
       ColonizeColony* c = &g_game->colonies.colonies[i];
       if (c->active && c->nation_id == g_game->human_nation) {

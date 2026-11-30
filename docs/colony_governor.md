@@ -21,7 +21,7 @@ matter), a checked human colony that can pay the BUY price
 tick's completion attempts, buys the tools through
 `colonies_buy_construction_ex`, so the project completes next turn as after
 the player's BUY. The status strip says "<colony> buys <n> tools for <gold>."
-(@MODGOVERNOR row 8, @MISC 48), like a Custom House sale. Short of gold, the
+(@MODGOVERNOR row 9, @MISC 48), like a Custom House sale. Short of gold, the
 notice fires as before (`turn_autobuy_tools`, turn_production.c).
 
 Order: the project is picked first (below), then the colonists are seated
@@ -59,7 +59,7 @@ to burn the last few lumber leaves once it is gone (human governors only; the
 AI's `colony_governor_seat_w` gets no popup). Hammers count while there is a
 project: fully up to its and the queue's remaining cost, half beyond (the
 surplus carries over, TB-57; none under `dos_buggy_behavior`). Every governor
-weights hammers (2, Industry 4, Military and Balanced 3), listed project or not. AI colonies
+weights hammers (2, Industry 4, Military and Balanced 3); under Cash, while a human colony's project is the Custom House, a hammer weighs twice the dearest good the colony makes now (food and horses aside), or the fields always outbid the carpenters, listed project or not. AI colonies
 (`colony_governor_seat_w`, MOD_AI_IMPROVEMENTS) double that, and a building
 project that changes the seating (Docks with fishermen to seat, say) prices
 its hammers by the per-turn score gain of seating as if it stood, times 20
@@ -119,7 +119,8 @@ committed through `colonies_assign_field_w` / `colonies_assign_workplace`, the
 player's own calls, for the colonists that move.
 
 Construction: only when no project is queued and the current one is "(No
-Production)", a built building, or no longer startable. When a good has no
+Production)", a built building, or no longer startable. Cash puts the Custom
+House first of all once it can be built (Peter Stuyvesant). When a good has no
 room left, or fills within three turns at its current rate, Warehouse and
 Warehouse Expansion go first; then the Docks, the next unbuilt tier of the
 school chain (Schoolhouse, College, University) and of the church chain

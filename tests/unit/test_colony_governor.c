@@ -1103,33 +1103,38 @@ static int case_military_teaches_veterans(void) {
   return 0;
 }
 
-/* Cash in the War of Independence: no sales without a Custom House, so with
- * Peter Stuyvesant in the governor builds one first. */
+/* Cash builds the Custom House first once Peter Stuyvesant allows it, in
+ * peace and in the War of Independence (no sales without one), and seats
+ * for it: hammers or the tools it lacks, not only crops. */
 static int case_cash_custom_house(void) {
-  GovFx f;
-  if (!gov_fx_open(&f)) {
-    return 1;
-  }
-  static ColonizeCol1Save col1;
-  memset(&col1, 0, sizeof(col1));
-  col1.head.game_options.woi = 1;
-  col1.nation[0].founding_fathers[0] = 1u << 3; /* Peter Stuyvesant */
-  for (int k = 0; k < (int)COLONIZE_COL1_CARGO_TYPES; ++k) {
-    col1.nation[0].trade.euro_price[k] = 4;
-  }
-  f.w.col1 = &col1;
-  f.w.col1_ok = true;
-  ColonizeColony* c = f.col;
-  const int house = colonies_building_row(&f.pool, COLONY_BUILDING_CUSTOM_HOUSE);
-  c->stock[COLONIZE_CARGO_FOOD] = 150;
-  c->building_in_production = -1;
-  c->governor = COLONY_GOVERNOR_CASH;
-  colony_governor_run_w(&f.w, c->id);
-  const int project = c->building_in_production;
-  gov_fx_close(&f);
-  if (project != house) {
-    fprintf(stderr, "project %d (custom house %d)\n", project, house);
-    return 1;
+  for (int woi = 0; woi < 2; ++woi) {
+    GovFx f;
+    if (!gov_fx_open(&f)) {
+      return 1;
+    }
+    static ColonizeCol1Save col1;
+    memset(&col1, 0, sizeof(col1));
+    col1.head.game_options.woi = (uint8_t)woi;
+    col1.nation[0].founding_fathers[0] = 1u << 3; /* Peter Stuyvesant */
+    for (int k = 0; k < (int)COLONIZE_COL1_CARGO_TYPES; ++k) {
+      col1.nation[0].trade.euro_price[k] = 4;
+    }
+    f.w.col1 = &col1;
+    f.w.col1_ok = true;
+    ColonizeColony* c = f.col;
+    const int house = colonies_building_row(&f.pool, COLONY_BUILDING_CUSTOM_HOUSE);
+    c->stock[COLONIZE_CARGO_FOOD] = 150;
+    c->building_in_production = -1;
+    c->governor = COLONY_GOVERNOR_CASH;
+    colony_governor_run_w(&f.w, c->id);
+    const int project = c->building_in_production;
+    const ColonizeColonyPreview pv = gov_preview(&f);
+    gov_fx_close(&f);
+    if (project != house || pv.hammers + pv.goods[COLONIZE_CARGO_TOOLS] <= 0) {
+      fprintf(stderr, "woi %d: project %d (custom house %d), hammers %d tools %d\n", woi, project, house,
+              pv.hammers, pv.goods[COLONIZE_CARGO_TOOLS]);
+      return 1;
+    }
   }
   return 0;
 }

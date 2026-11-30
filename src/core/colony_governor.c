@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <stdlib.h>
 #include "core/colony_governor.h"
 
 #include <limits.h>
@@ -737,6 +739,21 @@ static void gov_weights(const ColonizeWorld* w, const ColonizeColony* col, int g
     const double steps = (thresh > 0 ? 1.0 / (2 * thresh) : 0.0) + 1.0 / pop;
     wt->sol_bell = units > 0 ? GOV_SOL_SHARE * pop * steps * worth / units : 0.0;
     wt->sol_bells_max = 2 * pop;
+    /* Cash's Custom House project: at the plain hammer weight the fields
+     * always outbid the carpenters (a crop sells for twice a hammer), so it
+     * sat unbuilt. Its hammers weigh twice the dearest good the colony makes
+     * now; pegged to any good on sale (silver), a hammer outbid the
+     * statesmen holding 100% SoL. Human colonies only: the AI prices its
+     * projects in colony_governor_seat_w. */
+    if (gov == COLONY_GOVERNOR_CASH && !improved && col->building_in_production >= 0 &&
+        col->building_in_production == colonies_building_row(w->colonies, COLONY_BUILDING_CUSTOM_HOUSE)) {
+      for (int k = 0; k < COLONIZE_CARGO_COUNT; ++k) {
+        if (k != COLONIZE_CARGO_FOOD && k != COLONIZE_CARGO_HORSES && pv.goods[k] > 0 &&
+            2.0 * wt->goods[k] > wt->hammers) {
+          wt->hammers = 2.0 * wt->goods[k];
+        }
+      }
+    }
   }
   /* A tool the project lacks is worth a tool and a hammer: it needs both. */
   wt->tools_needed = wt->hammers + wt->goods[COLONIZE_CARGO_TOOLS];
@@ -963,7 +980,7 @@ static const int k_gov_farming[] = {
   COLONY_BUILDING_WAREHOUSE_EXPANSION, COLONY_BUILDING_SCHOOLHOUSE, GOV_END,
 };
 static const int k_gov_cash[] = {
-  COLONY_BUILDING_WAREHOUSE, COLONY_BUILDING_PRINTING_PRESS, COLONY_BUILDING_CUSTOM_HOUSE, COLONY_BUILDING_LUMBER_MILL, COLONY_BUILDING_WAREHOUSE_EXPANSION,
+  COLONY_BUILDING_WAREHOUSE, COLONY_BUILDING_PRINTING_PRESS, COLONY_BUILDING_LUMBER_MILL, COLONY_BUILDING_WAREHOUSE_EXPANSION,
   COLONY_BUILDING_NEWSPAPER, GOV_END,
 };
 static const int k_gov_industry[] = {
@@ -1125,6 +1142,12 @@ static void gov_pick_project(const ColonizeWorld* w, ColonizeColony* col, int go
   const int n = colonies_list_buildable(pool, col->id, ids, 64, &opts);
   int want[48];
   int nw = 0;
+  /* Cash: the Custom House as soon as it can be built (Peter Stuyvesant),
+   * ahead of storage, which it makes moot for what it exports, and the crop
+   * chains: it sells without ship trips, past boycotts and in the war. */
+  if (gov == COLONY_GOVERNOR_CASH) {
+    want[nw++] = COLONY_BUILDING_CUSTOM_HOUSE;
+  }
   /* Storage first when a good is full or fills within three turns. */
   ColonizeColonyPreview pv;
   colony_preview_compute_w(w, col, &pv);
@@ -1181,11 +1204,11 @@ void colony_governor_run_w(const ColonizeWorld* w, int colony_id) {
       col->governor >= COLONY_GOVERNOR_COUNT) {
     return;
   }
-  GovWeights wt;
-  gov_weights(w, col, col->governor, &wt);
   /* Project first: the seating aims its hammers and tools at it. */
   gov_pick_project(w, col, col->governor, col->governor_rethink);
   col->governor_rethink = false;
+  GovWeights wt;
+  gov_weights(w, col, col->governor, &wt);
   gov_seat_colonists(w, col, &wt, false);
 }
 
