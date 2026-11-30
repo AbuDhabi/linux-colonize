@@ -3748,6 +3748,57 @@ static int unit_improved_frigate_escorts_hull(void) {
   return 0;
 }
 
+/* #1966: a Privateer off an own Custom House colony draws the nearest empty
+ * Frigate from beyond the hunt range. Returns 1 when the Frigate's first act
+ * aimed it at the Privateer, 0 if not, -1 on fixture failure. */
+static int improved_frigate_blockade_x(void) {
+  Fixture f;
+  if (fixture_init(&f, 1) != 0) {
+    return -1;
+  }
+  static ColonizeMsgCatalog names;
+  assets_msg_init(&names);
+  if (!assets_msg_load_file(&names, "COLONIZE/NAMES.TXT") || !units_load_types(&f.units, &names) ||
+      !colonies_load_buildings(&f.colonies, &names)) {
+    assets_msg_free(&names);
+    fixture_free(&f);
+    return -1;
+  }
+  for (size_t i = 0; i < f.map.tile_count; ++i) {
+    f.map.terrain[i] = 25; /* ocean */
+  }
+  f.map.terrain[11 * 16 + 14] = 3;
+  treasure_add_colony(&f, 0, 1, 14, 11);
+  f.colonies.colonies[0].has_building[colonies_building_row(&f.colonies, COLONY_BUILDING_CUSTOM_HOUSE)] = true;
+  f.col1.player[1].control = 1;
+  f.col1.player[2].control = 1;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  const int fid = units_spawn(&f.units, units_kind_type_index(&f.units, UNITS_KIND_FRIGATE), 1, 8);
+  const int pid = units_spawn(&f.units, units_kind_type_index(&f.units, UNITS_KIND_PRIVATEER), 13, 8);
+  ColonizeUnit* fr = units_get(&f.units, fid);
+  ColonizeUnit* pr = units_get(&f.units, pid);
+  int x = -1;
+  if (fr && pr) {
+    fr->nation_id = 1;
+    pr->nation_id = 2;
+    fr->moves = units_max_mp(&f.units, fid);
+    ai_euro_act_ship_dos(&f.ctx, fr, 1);
+    fr = units_get(&f.units, fid);
+    x = fr && fr->active && fr->goto_x == 13 && fr->goto_y == 8 && fr->x == 2;
+  }
+  mods_campaign_set(0);
+  fixture_free(&f);
+  assets_msg_free(&names);
+  return x;
+}
+
+static int unit_improved_frigate_breaks_blockade(void) {
+  if (improved_frigate_blockade_x() != 1) {
+    return fail("Privateer 12 tiles off beside a Custom House: the Frigate must sail at it");
+  }
+  return 0;
+}
+
 static int unit_improved_frigate_hunts_privateer(void) {
   const int far = improved_frigate_hunt_x(9);
   if (far <= 3) {
@@ -5748,6 +5799,7 @@ static const TestCase k_cases[] = {
     {"unit_improved_buys_warship_by_strength", unit_improved_buys_warship_by_strength},
     {"unit_improved_frigate_hunts_privateer", unit_improved_frigate_hunts_privateer},
     {"unit_improved_frigate_escorts_hull", unit_improved_frigate_escorts_hull},
+    {"unit_improved_frigate_breaks_blockade", unit_improved_frigate_breaks_blockade},
     {"unit_europe_departure_runs_during_planning", unit_europe_departure_runs_during_planning},
     {"unit_ship_idle_tail_treaty", unit_ship_idle_tail_treaty},
     {"unit_adjacent_foreign_domains", unit_adjacent_foreign_domains},

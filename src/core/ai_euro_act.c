@@ -888,7 +888,9 @@ void ai_euro_goal_walk_479b(ColonizeTurnContext* ctx, ColonizeUnit* u) {
 
 /* MOD_AI_IMPROVEMENTS #1965 (not DOS): an empty improved Frigate guards its
  * nation's shipping. It attacks another nation's Privateer next to it (a
- * Privateer opens no war) and chases one within AI_EURO_HUNT_RANGE tiles;
+ * Privateer opens no war) and chases one within AI_EURO_HUNT_RANGE tiles,
+ * or from any range one off an own Custom House colony when it is the
+ * nearest empty Frigate (#1966);
  * else it escorts the richest own loaded cargo hull within
  * AI_EURO_ESCORT_RANGE that no other Frigate is beside, sharing its tile so a
  * raider meets the Frigate as the stack's defender. The DOS ship act only
@@ -912,6 +914,41 @@ static int ai_euro_cheb(int ax, int ay, int bx, int by) {
   return dx > dy ? dx : dy;
 }
 
+/* #1966: a Privateer within AI_EURO_BLOCKADE_RANGE tiles of a colony of
+ * `nation` with a Custom House (DOS shuts a human Custom House while a foreign
+ * warship lies within 5 sea moves). ponytail: straight-line range, not the
+ * census sea-route cost. */
+#define AI_EURO_BLOCKADE_RANGE 5
+static bool ai_euro_blockades_custom_house(const ColonizeTurnContext* ctx, const ColonizeUnit* p, int nation) {
+  for (int i = 0; ctx->colonies && i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* c = &ctx->colonies->colonies[i];
+    if (c->active && c->nation_id == nation && ai_euro_cheb(c->x, c->y, p->x, p->y) <= AI_EURO_BLOCKADE_RANGE &&
+        colonies_has_building_row(ctx->colonies, c, COLONY_BUILDING_CUSTOM_HOUSE)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* The id of `nation`'s empty Frigate on the map nearest (x, y), or -1. */
+static int ai_euro_nearest_free_frigate(const ColonizeTurnContext* ctx, int nation, int x, int y) {
+  int best = INT_MAX;
+  int id = -1;
+  for (int i = 0; i < units_slot_end(ctx->units); ++i) {
+    const ColonizeUnit* g = &ctx->units->units[i];
+    if (!g->active || g->nation_id != nation || !map_in_bounds(ctx->map, g->x, g->y) ||
+        ai_euro_unit_kind(ctx->units, g) != UNITS_KIND_FRIGATE || ai_euro_hull_load(g) != 0) {
+      continue;
+    }
+    const int d = ai_euro_cheb(g->x, g->y, x, y);
+    if (d < best) {
+      best = d;
+      id = g->id;
+    }
+  }
+  return id;
+}
+
 static bool ai_euro_improved_frigate_guard(ColonizeTurnContext* ctx, ColonizeUnit* u, int nation_id) {
   if (!ai_euro_improved(ctx, nation_id) || ai_euro_unit_kind(ctx->units, u) != UNITS_KIND_FRIGATE ||
       units_remaining_mp(ctx->units, u->id) <= 0 || !ctx->map || !map_in_bounds(ctx->map, u->x, u->y) ||
@@ -921,6 +958,7 @@ static bool ai_euro_improved_frigate_guard(ColonizeTurnContext* ctx, ColonizeUni
   int best = AI_EURO_HUNT_RANGE + 1;
   int bx = -1;
   int by = -1;
+  int blockade = INT_MAX;
   for (int i = 0; i < units_slot_end(ctx->units); ++i) {
     const ColonizeUnit* p = &ctx->units->units[i];
     if (!p->active || p->nation_id == nation_id || p->nation_id < 0 || p->nation_id > 3 ||
@@ -928,7 +966,17 @@ static bool ai_euro_improved_frigate_guard(ColonizeTurnContext* ctx, ColonizeUni
       continue;
     }
     const int d = ai_euro_cheb(p->x, p->y, u->x, u->y);
-    if (d < best) {
+    /* A Privateer off an own Custom House colony draws the nearest empty
+     * Frigate from any range; it outranks the hunt and the escort. */
+    if (d < blockade && ai_euro_blockades_custom_house(ctx, p, nation_id) &&
+        ai_euro_nearest_free_frigate(ctx, nation_id, p->x, p->y) == u->id) {
+      blockade = d;
+      best = d;
+      bx = p->x;
+      by = p->y;
+      continue;
+    }
+    if (blockade == INT_MAX && d < best) {
       best = d;
       bx = p->x;
       by = p->y;
