@@ -920,6 +920,15 @@ void europe_reset_campaign_nation(EuropeScreen* eu, int nation) {
   eu->difficulty = 0; /* first EOT tick caches the real col1 difficulty */
   eu->bound_human = true; /* the port binds the screen to the human nation */
   eu->brewster_no_criminals = false; /* not in the save; a new campaign owns no FF */
+  /* Per-campaign counters the save carries (nation+0x50 artillery, trade nr)
+   * and screen leftovers: none may follow the outgoing game into a new one. */
+  eu->artillery_bought = 0;
+  memset(eu->trade_nr, 0, sizeof(eu->trade_nr));
+  eu->pool_force_expert = false;
+  eu->docked_with_goods = false;
+  eu->purchase_confirming = false;
+  eu->bar_event_count = 0;
+  eu->status[0] = '\0';
   europe_refresh_recruit_passage(eu);
   europe_init_pool(eu);
   europe_init_purchase_table(eu);

@@ -2868,6 +2868,11 @@ static int units_goto_last_dir_reverse(const ColonizeUnit* u) {
 static void units_coarse_invalidate(void);
 
 void units_reset_state(void) {
+  /* The whole grid, not only its key: the RTST record carries the cost cells
+   * and DS:0x1dd2, so a new game must start from the boot zeros. */
+  s_flood = (UnitsFloodGrid){.key_x = -1, .key_y = -1};
+  s_flood_type_index = 0;
+  s_flood_low_move = false;
   units_flood_cache_invalidate();
   units_coarse_invalidate();
   units_last_hold_amount = 0; /* DS:0x8dc4: not in the save; RTST carries it */

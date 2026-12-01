@@ -18,6 +18,7 @@
 #include "core/font_file.h"
 #include "core/colony_screen.h"
 #include "core/dos_buggy.h"
+#include "core/dos_rng.h"
 #include "core/game_loop_internal.h"
 #include "core/map_panel.h"
 #include "core/mods.h"
@@ -5535,10 +5536,24 @@ static int test_new_campaign_drops_parked_flow(void) {
   /* An end of turn parked when a lost war's retire chain reached the title. */
   game->turn_proc.step = TURN_PROC_FINISH;
   game->turn_proc.day_advanced = true;
+  /* State a loaded late game leaves behind (retire -> new game, port_bugs.md
+   * #1976): none of it is in a fresh process. */
+  game->europe.brewster_no_criminals = true;
+  game->europe.artillery_bought = 5;
+  game->europe.trade_nr[3] = 300;
+  game->units.dos_tail[40].valid = 1;
+  game->units.dos_tail[40].goto_x = 17;
+  game->map_zoom = 2;
+  dos_rng_set_83a6(1234);
   game->new_game.generate_map = false;
   snprintf(game->new_game.map_file, sizeof(game->new_game.map_file), "%s", "AMER2.MP");
   game_commit_new_campaign(game);
   int rc = 0;
+  if (game->europe.brewster_no_criminals || game->europe.artillery_bought != 0 ||
+      game->europe.trade_nr[3] == 300 || game->units.dos_tail[40].valid ||
+      game->units.dos_tail[40].goto_x != 0 || game->map_zoom != 0 || dos_rng_get_83a6() != -1) {
+    rc = fail("new campaign must drop the outgoing game's Europe / unit-tail / RNG state");
+  }
   if (game->turn_flow_deferred || game->found_open_colony_id != -1) {
     rc = fail("new campaign must drop the parked turn flow");
   }

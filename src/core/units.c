@@ -253,6 +253,9 @@ void units_reset(ColonizeUnitPool* pool) {
   }
   memset(pool->units, 0, sizeof(pool->units));
   memset(pool->id_slot, 0, sizeof(pool->id_slot));
+  /* The tail records belong to the outgoing world: a new game must not hand
+   * its first spawns the previous game's goto/facing bytes. */
+  memset(pool->dos_tail, 0, sizeof(pool->dos_tail));
   pool->slot_end = 0;
   pool->unit_count = 0;
   pool->selected_id = -1;

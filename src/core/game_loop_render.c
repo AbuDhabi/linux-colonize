@@ -2279,6 +2279,9 @@ void game_commit_new_campaign(ColonizeGameState* game) {
    * it from settings.json, a Load takes the save's own value. */
   mods_campaign_set(settings_mods_new_campaign_mask());
   runtime_ext_colony_borders_set(settings_colony_borders_new_campaign());
+  /* DS:0x83a6 still holds the outgoing game's last nation reseed; a new
+   * campaign starts from the boot value, as a fresh process does. */
+  dos_rng_set_83a6(-1);
   if (mods_on(MOD_MODERN_PRNG)) {
     /* Before map generation, which draws from it too. Campaign seed when one
      * is set, else wall clock mixed with a stack address (ASLR) so two new
@@ -2606,6 +2609,8 @@ void game_commit_new_campaign(ColonizeGameState* game) {
   game->landho_deferred = false;
   game->burial_tail_unit_plus1 = 0;
   game->found_open_colony_id = -1;
+  game_unit_group_clear(game); /* its ids named the outgoing game's units */
+  game_map_zoom_set(game, 0);  /* DS:0x184 rides a load's save; a new game starts unzoomed */
   game->in_menu = false;
   game->view_pieces_mode = false;
   game->player_had_control = false;

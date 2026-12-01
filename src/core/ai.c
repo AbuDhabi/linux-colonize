@@ -1221,6 +1221,8 @@ bool ai_init_new_game(const AiNewGameParams* params, char* err, size_t err_size)
   ai_coarse_fog_reset(); /* port_bugs.md #1103: DS:0x9faa outlives the old world */
   turn_reset();
   units_reset_state(); /* goto anti-backtrack shadow, indexed by reused unit_id */
+  units_seen_reset();  /* viewer's seen-this-turn set, as game_apply_col1_save */
+  ai_diplo_talk_reset(); /* the outgoing game's 153e talk, as game_apply_col1_save */
   pioneer_plan_reset();
   explore_auto_reset();
 
