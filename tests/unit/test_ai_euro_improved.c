@@ -543,8 +543,20 @@ static int case_fleet_short(void) {
     rc = 1;
   }
   galleon->active = false;
+  /* #1974: no backlog, but 3 colonists on the dock for 2 holds */
+  colonies.colonies[1].stock[COLONIZE_CARGO_FURS] = 0;
+  for (int i = 0; i < 3; ++i) {
+    ColonizeUnit* d = units_get(&pool, units_spawn(&pool, units_find_type(&pool, "Colonists"), 8 + i, 8));
+    d->nation_id = 1;
+    d->x = d->y = 237;
+    d->aboard_ship_id = -1;
+  }
+  if (rc == 0 && (!ai_euro_improved_fleet_short(&ctx, 1) || ai_euro_improved_dock_overflow(&ctx, 1) != 1)) {
+    fprintf(stderr, "fleet_short: 3 on the dock for 2 holds: want a hull, overflow 1\n");
+    rc = 1;
+  }
   mods_campaign_set(0);
-  if (rc == 0 && ai_euro_improved_fleet_short(&ctx, 1)) {
+  if (rc == 0 && (ai_euro_improved_fleet_short(&ctx, 1) || ai_euro_improved_dock_overflow(&ctx, 1) != 0)) {
     fprintf(stderr, "fleet_short: DOS mode never\n");
     rc = 1;
   }

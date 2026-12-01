@@ -427,12 +427,11 @@ static void ai_euro_5d04_apply_naval_gold_floors(
  * gold it is given or saves; the improved nation spends it on recruits and
  * tools, and the all-AI replays at t301 had 2 holds per colony (old AI 3.9),
  * 13% of colonies 50+ turns without a ship and 26k tons of furs idle. */
-bool ai_euro_improved_fleet_short(const ColonizeTurnContext* ctx, int nation_id) {
-  if (!ai_euro_improved(ctx, nation_id) || !ctx->units || !ctx->colonies ||
-      (ctx->col1 && ctx->col1->head.game_options.woi)) {
-    return false;
-  }
+/* Cargo holds of the nation's Caravels, Merchantmen and Galleons; *dock gets
+ * its colonists waiting on the Europe dock. */
+static int ai_euro_improved_fleet_holds(const ColonizeTurnContext* ctx, int nation_id, int* dock) {
   int holds = 0;
+  *dock = 0;
   for (int i = 0; i < units_slot_end(ctx->units); ++i) {
     const ColonizeUnit* u = &ctx->units->units[i];
     if (!u->active || u->nation_id != nation_id) {
@@ -442,8 +441,35 @@ bool ai_euro_improved_fleet_short(const ColonizeTurnContext* ctx, int nation_id)
     const int kind = units_type_kind(ut);
     if (ut && (kind == UNITS_KIND_CARAVEL || kind == UNITS_KIND_MERCHANTMAN || kind == UNITS_KIND_GALLEON)) {
       holds += ut->cargo;
+    } else if (kind == UNITS_KIND_COLONIST && u->aboard_ship_id < 0 && ai_euro_in_europe(u->x, u->y)) {
+      (*dock)++;
     }
   }
+  return holds;
+}
+
+/* MOD_AI_IMPROVEMENTS #1974 (not DOS): colonists on the Europe dock beyond
+ * what the nation's cargo holds carry in one crossing (0 = none or mod off).
+ * The t300 all-AI replays had 11.6 a nation waiting (old AI 0.2): surplus
+ * training and recruits outran a fleet that #1893 only grew on a sale-good
+ * backlog (France 606: 28 on the dock, one Caravel, 10k gold). */
+int ai_euro_improved_dock_overflow(const ColonizeTurnContext* ctx, int nation_id) {
+  if (!ai_euro_improved(ctx, nation_id) || !ctx->units ||
+      (ctx->col1 && ctx->col1->head.game_options.woi)) {
+    return 0;
+  }
+  int dock = 0;
+  const int holds = ai_euro_improved_fleet_holds(ctx, nation_id, &dock);
+  return dock > holds ? dock - holds : 0;
+}
+
+bool ai_euro_improved_fleet_short(const ColonizeTurnContext* ctx, int nation_id) {
+  if (!ai_euro_improved(ctx, nation_id) || !ctx->units || !ctx->colonies ||
+      (ctx->col1 && ctx->col1->head.game_options.woi)) {
+    return false;
+  }
+  int dock = 0;
+  const int holds = ai_euro_improved_fleet_holds(ctx, nation_id, &dock);
   static const int sale[] = {
     COLONIZE_CARGO_SUGAR, COLONIZE_CARGO_TOBACCO, COLONIZE_CARGO_COTTON,
     COLONIZE_CARGO_FURS, COLONIZE_CARGO_SILVER, COLONIZE_CARGO_RUM,
@@ -465,7 +491,9 @@ bool ai_euro_improved_fleet_short(const ColonizeTurnContext* ctx, int nation_id)
       backlog = c->stock[sale[k]] >= colonies_warehouse_capacity(ctx->colonies, c, sale[k]);
     }
   }
-  return backlog && holds < AI_EURO_FLEET_HOLDS_PER_COLONY * cols;
+  /* #1974: or, whatever the holds per colony, more colonists on the dock
+   * than the holds carry */
+  return (backlog && holds < AI_EURO_FLEET_HOLDS_PER_COLONY * cols) || dock > holds;
 }
 
 static int ai_euro_5d04_propose_ship_buy(
@@ -2278,7 +2306,9 @@ static void ai_euro_5d04_hire_ladder_tail(
    * time; its own fresh recruits on the dock do not stop the next. */
   const int swap_cap = ai_euro_improved(ctx, nation_id) ? 4 : 1;
   for (int swapped = 0; swapped < swap_cap; ++swapped) {
+    /* #1974: nor while the dock holds more than the fleet carries */
     if (!woi && (swapped > 0 || !dock_has_non_ship_unit) && !recruit_cargo_short && !expand_signal &&
+        ai_euro_improved_dock_overflow(ctx, nation_id) == 0 &&
         colonies_want_colonists - (int)stuff->free_colonist_counts[nation_id] - swapped >=
           (stuff->colony_counts[nation_id] >> 1)) {
       const int base = ((int)nat->recruit_count - difficulty + 7) * 20;

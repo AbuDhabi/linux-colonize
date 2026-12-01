@@ -1757,6 +1757,12 @@ static int case_improved_surplus_trains_experts(void) {
   /* #1944: dock recruits at 2140 (100 bought) leave the experts the better buy */
   f.col1.nation[NATION].recruit_count = 100;
   f.col1.nation[NATION].gold = 10500;
+  /* #1974: a Galleon to ship them, or the first on the dock stops the next */
+  const int galleon = units_spawn(&f.units, units_find_type(&f.units, "Galleon"), 9, 9);
+  if (galleon >= 0) {
+    units_get(&f.units, galleon)->nation_id = NATION;
+    units_get(&f.units, galleon)->profession = UNITS_JOB_NONE;
+  }
   int rc = 0;
   if (ai_euro_improved_surplus_train(&f.ctx, NATION) != 0) {
     rc = fail("trained below the 10k keep");

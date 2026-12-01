@@ -771,6 +771,8 @@ bool ai_euro_export_pickup_dest(
  * nation keeps (DOS bought ~1.5 Privateers a nation by t300). */
 #define AI_EURO_WARSHIPS 2
 bool ai_euro_improved_fleet_short(const ColonizeTurnContext* ctx, int nation_id);
+/* #1974: dock colonists beyond the fleet's holds (0 = none or mod off). */
+int ai_euro_improved_dock_overflow(const ColonizeTurnContext* ctx, int nation_id);
 /* #1889: own coastal colonies short of tools for their build (0 = mod off). */
 int ai_euro_tools_short_colonies(ColonizeTurnContext* ctx, int nation);
 /* #1923/#1924: own coastal colonies short of muskets for one defender, less

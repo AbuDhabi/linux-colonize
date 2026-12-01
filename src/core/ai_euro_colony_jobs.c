@@ -3733,7 +3733,8 @@ int ai_euro_improved_job_need(
 
 int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation) {
   if (!ctx || !ctx->units || !ctx->colonies || !ctx->col1_ok || !ctx->col1 ||
-      ctx->col1->head.game_options.woi != 0 || !ai_euro_improved(ctx, nation)) {
+      ctx->col1->head.game_options.woi != 0 || !ai_euro_improved(ctx, nation) ||
+      ai_euro_improved_dock_overflow(ctx, nation) > 0) { /* #1974 */
     return 0;
   }
   int need[COLONIZE_PROF_TEACHER + 1];
