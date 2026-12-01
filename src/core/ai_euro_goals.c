@@ -1650,6 +1650,7 @@ static void ai_euro_5952_equip_arm(
   ColonizeTurnContext* ctx, int nation_id, ColonizeColony* c, int stance
 );
 static void ai_euro_improved_mount_soldier(ColonizeTurnContext* ctx, int nation_id, ColonizeColony* c);
+static void ai_euro_improved_dismount_to_breed(ColonizeTurnContext* ctx, int nation_id, ColonizeColony* c);
 static void ai_euro_5952_build_pref_0306(
   ColonizeTurnContext* ctx, int nation_id, ColonizeColony* c,
   int labor_running, int tools_latch
@@ -1780,6 +1781,7 @@ COLONIZE_INTERNAL void ai_euro_5952_absorb_equip(
   }
 
   ai_euro_5952_equip_arm(ctx, nation_id, c, stance);
+  ai_euro_improved_dismount_to_breed(ctx, nation_id, c);
   ai_euro_improved_mount_soldier(ctx, nation_id, c);
   ai_euro_improved_swap_expert_soldiers(ctx, nation_id, c);
   /* raw 94353-94354: FUN_1000_8ebc(0x181f) = the 09c0 stack census (NOT a
@@ -1830,6 +1832,41 @@ static void ai_euro_improved_mount_soldier(ColonizeTurnContext* ctx, int nation_
     u->moves = 0;
     c->stock[COLONIZE_CARGO_HORSES] -= UNITS_EQUIP_HORSES;
     return;
+  }
+}
+
+/* MOD_AI_IMPROVEMENTS #1972 (not DOS): a colony with no breeding pair but
+ * food enough to breed two a turn, and no European enemy within 6 tiles,
+ * stands one Dragoon on its tile down to a Soldier: his 50 horses breed, and
+ * the mount arm above rides him out again at 100, leaving 50. ponytail:
+ * European enemies only, not alarmed braves. */
+static void ai_euro_improved_dismount_to_breed(ColonizeTurnContext* ctx, int nation_id, ColonizeColony* c) {
+  if (!ai_euro_improved(ctx, nation_id) || !ctx->units || c->stock[COLONIZE_CARGO_HORSES] >= 2 ||
+      (ctx->col1_ok && ctx->col1 && ctx->col1->head.game_options.woi) ||
+      ai_euro_improved_war_enemy_near(ctx, nation_id, c->x, c->y, 6, true)) {
+    return;
+  }
+  const ColonizeWorld w = world_from_turn_ctx(ctx);
+  int gross[AI_EURO_5952_LEDGER_SLOTS];
+  int demand[AI_EURO_5952_LEDGER_SLOTS];
+  ai_euro_5952_ledgers(&w, ctx->colonies, c, ctx->col1_ok ? ctx->col1 : NULL, gross, demand);
+  const ColonyProdHorseBreed hb = colony_prod_horse_breed(
+    UNITS_EQUIP_HORSES, colonies_headcount(c), gross[COLONIZE_CARGO_FOOD],
+    colonies_warehouse_capacity(ctx->colonies, c, COLONIZE_CARGO_HORSES),
+    colonies_has_building_row(ctx->colonies, c, COLONY_BUILDING_STABLE)
+  );
+  if (hb.bred < 2) {
+    return;
+  }
+  const int soldier = units_kind_type_index(ctx->units, UNITS_KIND_SOLDIER);
+  int slot = 0;
+  for (ColonizeUnit* u; soldier >= 0 && (u = units_next_on_tile(ctx->units, c->x, c->y, &slot)) != NULL;) {
+    if (u->nation_id == nation_id && units_type_kind(units_type(ctx->units, u->type_index)) == UNITS_KIND_DRAGOON) {
+      u->type_index = soldier;
+      u->horses = 0;
+      c->stock[COLONIZE_CARGO_HORSES] += UNITS_EQUIP_HORSES;
+      return;
+    }
   }
 }
 

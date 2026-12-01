@@ -321,7 +321,44 @@ static int case_improved_muskets_aboard_cover_short(void) {
   return rc;
 }
 
+/* #1972: a quiet improved colony with no horses and food to breed two a
+ * turn stands its Dragoon down to a Soldier and banks his 50 horses; with
+ * no food to spare it keeps him mounted. */
+static int case_improved_dismount_to_breed(void) {
+  Fx f;
+  if (fx_build(&f) != 0) {
+    return 1;
+  }
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  const int drag_t = units_kind_type_index(&f.units, UNITS_KIND_DRAGOON);
+  ColonizeUnit* d = units_get(&f.units, units_spawn_allow_stack(&f.units, drag_t, 8, 8));
+  int rc = 0;
+  if (!d) {
+    rc = fail("spawn Dragoon");
+  } else {
+    d->nation_id = NATION;
+    d->horses = UNITS_EQUIP_HORSES;
+    d->muskets = UNITS_EQUIP_MUSKETS;
+    const ColonizeWorld w = world_from_turn_ctx(&f.ctx);
+    for (int s = 0; s < 3; ++s) {
+      f.col->colonists[s].active = true;
+      (void)colonies_assign_field_w(&w, f.col->id, s, colonies_field_tile_index(s - 1, -1), COLONIZE_JOB_FARMER);
+    }
+    (void)run_tick(&f, 0);
+    if (units_type_kind(units_type(&f.units, d->type_index)) != UNITS_KIND_SOLDIER ||
+        f.col->stock[COLONIZE_CARGO_HORSES] != UNITS_EQUIP_HORSES) {
+      fprintf(stderr, "dismount: kind %d horses %d\n", units_type_kind(units_type(&f.units, d->type_index)),
+              f.col->stock[COLONIZE_CARGO_HORSES]);
+      rc = fail("fed quiet colony kept its Dragoon mounted");
+    }
+  }
+  mods_campaign_set(0);
+  fx_done(&f);
+  return rc;
+}
+
 static const TestCase k_cases[] = {
+  {"case_improved_dismount_to_breed", case_improved_dismount_to_breed},
   {"case_improved_muskets_aboard_cover_short", case_improved_muskets_aboard_cover_short},
   {"case_improved_tools_aboard_cover_short", case_improved_tools_aboard_cover_short},
   {"case_improved_build_tools_kept", case_improved_build_tools_kept},
