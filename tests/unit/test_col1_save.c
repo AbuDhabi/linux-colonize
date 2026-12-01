@@ -4562,6 +4562,25 @@ int main(void) {
         return 1;
       }
     }
+    /* Same process, next game without Brewster: the flag left over from the
+     * previous game must drop, or every crosses spawn takes the Brewster pick
+     * and the pool never rolls a criminal or servant again. */
+    save.nation[hn].recruit[0] = 0x1a;
+    save.nation[hn].recruit[1] = 0x19;
+    save.nation[hn].founding_fathers[FF_WILLIAM_BREWSTER / 8] &=
+      (uint8_t)~(1u << (FF_WILLIAM_BREWSTER % 8));
+    if (!col1_bridge_apply_w(&(ColonizeWorld){.units=(ColonizeUnitPool*)(&units), .colonies=(ColonizeColonyPool*)(&colonies), .map=(ColonizeWorldMap*)(&map), .col1=(ColonizeCol1Save*)(&save), .col1_ok=true, .europe=(EuropeScreen*)(&europe)}, &br, err, sizeof(err))) {
+      fprintf(stderr, "brewster on load: re-apply: %s\n", err);
+      col1_save_free(&save);
+      map_free(&map);
+      return 1;
+    }
+    if (europe.brewster_no_criminals || europe.pool[0].profession != UNITS_JOB_CRIMINAL) {
+      fprintf(stderr, "brewster on load: stale flag survived a save without Brewster\n");
+      col1_save_free(&save);
+      map_free(&map);
+      return 1;
+    }
     col1_save_free(&save);
     map_free(&map);
     fprintf(stderr, "brewster on load: pool filtered ok\n");

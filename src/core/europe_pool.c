@@ -296,7 +296,15 @@ int europe_roll_pool_profession(
  * slots and never 0x13); europe_pool_job_name gives it the Free Colonists
  * label, and every unit-side consumer treats 0x1c and 0x13 alike. */
 void europe_apply_brewster(EuropeScreen* eu, int owned) {
-  if (!eu || !owned) {
+  if (!eu) {
+    return;
+  }
+  if (!owned) {
+    /* The flag mirrors the FF bit (DOS tests it live). Dropping it here keeps
+     * a Brewster game's flag from leaking into the next new game or load in
+     * the same process, which turned every crosses spawn into a Brewster pick
+     * and kept criminals/servants out of the pool. */
+    eu->brewster_no_criminals = false;
     return;
   }
   eu->brewster_no_criminals = true;
@@ -911,6 +919,7 @@ void europe_reset_campaign_nation(EuropeScreen* eu, int nation) {
   eu->recruit_count = 0;
   eu->difficulty = 0; /* first EOT tick caches the real col1 difficulty */
   eu->bound_human = true; /* the port binds the screen to the human nation */
+  eu->brewster_no_criminals = false; /* not in the save; a new campaign owns no FF */
   europe_refresh_recruit_passage(eu);
   europe_init_pool(eu);
   europe_init_purchase_table(eu);

@@ -1434,10 +1434,11 @@ void render_europe_screen(const ColonizeGameState* game, ColonizeFramebuffer8* f
       eu_mut->boycott_bitmap = (nat_boycott == 0xFFFFu) ? 0u : nat_boycott;
       /* port_bugs.md: Brewster bans criminals/servants from the pool the moment
        * he is owned — reroll stale slots so Recruit and dock agree with the
-       * Brewster pick dialog. */
+       * Brewster pick dialog. 46d4 tests the BOUND nation's bit (07b4 on
+       * DS:0x9e12), which a CHEAT @SETEUROPE visit moves off the human. */
       europe_apply_brewster(
         eu_mut,
-        founding_fathers_nation_has(&game->col1, game->human_nation, FF_WILLIAM_BREWSTER)
+        founding_fathers_nation_has(&game->col1, eu_mut->bound_nation, FF_WILLIAM_BREWSTER)
       );
     }
   }
