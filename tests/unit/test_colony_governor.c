@@ -1245,8 +1245,53 @@ static int case_ai_docks_project(void) {
   return rc;
 }
 
+/* #1973: a Stockade adds no output, so the AI priced its hammers at the flat
+ * weight and kept its colonists off the Carpenter's Shop with lumber banked
+ * (11-18% of improved colonies froze 100 turns on one). Its hammers now
+ * weigh at least twice the dearest good the colony makes: here coats. */
+static int case_ai_project_hammer_floor(void) {
+  dos_buggy_behavior_set(false);
+  GovFx f;
+  g_fx_coastal = true;
+  const bool opened = gov_fx_open(&f);
+  g_fx_coastal = false;
+  if (!opened) {
+    dos_buggy_behavior_set(true);
+    return 1;
+  }
+  ColonizeColony* c = f.col;
+  const int hall = colonies_building_row(&f.pool, COLONY_BUILDING_TOWN_HALL);
+  const int furs = colonies_building_row(&f.pool, COLONY_BUILDING_FUR_TRADERS_HOUSE);
+  for (int i = 0; i < c->colonist_count; ++i) {
+    c->colonists[i].building_type = i == 0 ? furs : hall;
+    c->colonists[i].profession = COLONIZE_JOB_FISHERMAN;
+  }
+  c->stock[COLONIZE_CARGO_FOOD] = 20;
+  c->stock[COLONIZE_CARGO_FURS] = 100;
+  c->stock[COLONIZE_CARGO_LUMBER] = 100;
+  c->building_in_production = colonies_building_row(&f.pool, COLONY_BUILDING_STOCKADE);
+  static ColonizeCol1Save col1;
+  memset(&col1, 0, sizeof(col1));
+  col1.head.difficulty = 4;
+  for (int k = 0; k < (int)COLONIZE_COL1_CARGO_TYPES; ++k) {
+    col1.nation[0].trade.euro_price[k] = k == COLONIZE_CARGO_COATS ? 12 : 3;
+  }
+  f.w.col1 = &col1;
+  f.w.col1_ok = true;
+  colony_governor_seat_w(&f.w, c->id, COLONY_GOVERNOR_CASH);
+  const int hammers = gov_preview(&f).hammers;
+  gov_fx_close(&f);
+  dos_buggy_behavior_set(true);
+  if (hammers <= 0) {
+    fprintf(stderr, "stockade with lumber banked: hammers %d\n", hammers);
+    return 1;
+  }
+  return 0;
+}
+
 static const TestCase k_cases[] = {
   {"ai_docks_project", case_ai_docks_project},
+  {"ai_project_hammer_floor", case_ai_project_hammer_floor},
   {"military_units_alternate", case_military_units_alternate},
   {"cash_keeps_bells", case_cash_keeps_bells},
   {"cash_custom_house", case_cash_custom_house},

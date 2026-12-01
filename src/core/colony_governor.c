@@ -1276,7 +1276,20 @@ void colony_governor_seat_w(const ColonizeWorld* w, int colony_id, int gov) {
     probe.has_building[bip] = true;
     ColonizeColony probe_plan;
     const double gain = (gov_plan(w, &probe, &wt, true, &probe_plan) - base) / GOV_HORIZON;
-    const double per_hammer = gain * GOV_PROJECT_PAYBACK / cost;
+    double per_hammer = gain * GOV_PROJECT_PAYBACK / cost;
+    /* #1973: a Stockade or Stable adds little or no output, so its hammers
+     * kept the flat weight and lost to statesmen (11-18% of improved
+     * colonies froze 100 turns on one, carpenters unseated, lumber banked).
+     * Floor them, as Cash's Custom House: twice the dearest good the colony
+     * makes now. */
+    ColonizeColonyPreview pv;
+    colony_preview_compute_w(w, col, &pv);
+    for (int k = 0; k < COLONIZE_CARGO_COUNT; ++k) {
+      if (k != COLONIZE_CARGO_FOOD && k != COLONIZE_CARGO_HORSES && pv.goods[k] > 0 &&
+          2.0 * wt.goods[k] > per_hammer) {
+        per_hammer = 2.0 * wt.goods[k];
+      }
+    }
     if (per_hammer > wt.hammers) {
       wt.hammers = per_hammer;
       wt.tools_needed = wt.hammers + wt.goods[COLONIZE_CARGO_TOOLS];
