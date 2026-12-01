@@ -1781,6 +1781,42 @@ static int case_improved_surplus_trains_experts(void) {
   return rc;
 }
 
+/* #1969: a coastal Church colony preaching with a Free Colonist trains one
+ * Firebrand Preacher, and no second while he waits on the dock. */
+static int case_improved_preacher_train(void) {
+  Fx f;
+  if (fx_build(&f, 3) != 0) {
+    return 1;
+  }
+  reports_names_load_catalogs("COLONIZE");
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  f.col->colony_flags = (uint8_t)(f.col->colony_flags | COLONIZE_COLONY_FLAG_COASTAL);
+  for (int s = 0; s < 3; ++s) {
+    f.col->colonists[s].active = true;
+  }
+  const int church = colonies_building_row(&f.colonies, COLONY_BUILDING_CHURCH);
+  f.col->colonists[0].field_job = -1;
+  f.col->colonists[0].building_type = church;
+  f.col->colonists[0].profession = COLONIZE_PROF_FREE_COLONIST;
+  f.col1.nation[NATION].gold = 3000;
+  int rc = 0;
+  if (ai_euro_improved_preacher_train(&f.ctx, NATION) != 0) {
+    rc = fail("trained a Preacher with no Church");
+  }
+  f.col->has_building[church] = true;
+  if (rc == 0 && (ai_euro_improved_preacher_train(&f.ctx, NATION) != 1 ||
+                  surplus_units_with(&f, COLONIZE_PROF_PREACHER) != 1 ||
+                  f.col1.nation[NATION].gold != 1500)) {
+    rc = fail("no 1500-gold Firebrand Preacher for the unskilled preacher");
+  }
+  if (rc == 0 && ai_euro_improved_preacher_train(&f.ctx, NATION) != 0) {
+    rc = fail("a second Preacher while one waits");
+  }
+  mods_campaign_set(0);
+  fx_done(&f);
+  return rc;
+}
+
 /* #1944: at the first recruits' 140 and 160 gold (x 9/8 = 337) the 1100
  * Farmer the farming colonist needs is met by dock recruits instead. */
 static int case_improved_surplus_recruits_over_dear_expert(void) {
@@ -2560,6 +2596,7 @@ static const TestCase k_cases[] = {
   {"case_improved_inland_custom_house", case_improved_inland_custom_house},
   {"case_improved_inland_wagon_wanted", case_improved_inland_wagon_wanted},
   {"case_improved_surplus_trains_experts", case_improved_surplus_trains_experts},
+  {"case_improved_preacher_train", case_improved_preacher_train},
   {"case_improved_surplus_recruits_over_dear_expert", case_improved_surplus_recruits_over_dear_expert},
   {"case_seam_colony_tick_unseat_all", case_seam_colony_tick_unseat_all},
   {"case_blacksmith_gate_reads_local_1b0", case_blacksmith_gate_reads_local_1b0},

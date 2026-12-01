@@ -804,6 +804,8 @@ int ai_euro_pioneer_act(ColonizeTurnContext* ctx, ColonizeUnit* u, int nation_id
 int ai_euro_europe_train_expert(ColonizeTurnContext* ctx, int nation, int profession);
 /* #1908: improved purse above 10k trains needed experts, else founders. */
 int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation);
+/* #1969: a Firebrand Preacher for a Church mission colony preaching unskilled, while the nation has none. */
+int ai_euro_improved_preacher_train(ColonizeTurnContext* ctx, int nation);
 /* #1908/#1946 (ai_euro_colony_jobs.c): for @JOB 0..18 (to Teacher), need[job] = colonists working @JOB
  * `job` without its skill, have[job] = colonist units of that skill outside
  * colonies; returns the colonist units outside colonies. */

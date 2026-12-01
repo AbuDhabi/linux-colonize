@@ -2359,6 +2359,7 @@ static void ai_euro_5d04_hire_ladder_tail(
       k = ai_euro_improved_army_buy(&tail) ? k + 1 : 4;
     }
   }
+  (void)ai_euro_improved_preacher_train(ctx, nation_id); /* #1969 */
   (void)ai_euro_improved_surplus_train(ctx, nation_id); /* #1908 */
   ai_euro_5d04_hire_tail_departing_ships(&tail);
 }

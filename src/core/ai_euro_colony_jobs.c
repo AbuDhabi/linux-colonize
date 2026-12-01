@@ -3770,6 +3770,57 @@ int ai_euro_improved_surplus_train(ColonizeTurnContext* ctx, int nation) {
   return trained;
 }
 
+/*
+ * #1969: a mission colony with a Church that preaches with an unskilled
+ * colonist trains a Firebrand Preacher in Europe, while the nation has none
+ * (in a colony, in the field, aboard or on the dock). The ship routing of
+ * #1968 then lands him there. Returns 1 when one was trained.
+ */
+int ai_euro_improved_preacher_train(ColonizeTurnContext* ctx, int nation) {
+  if (!ctx || !ctx->units || !ctx->colonies || !ctx->col1_ok || !ctx->col1 ||
+      ctx->col1->head.game_options.woi != 0 || !ai_euro_improved(ctx, nation)) {
+    return 0;
+  }
+  const ColonizeColonyPool* pool = ctx->colonies;
+  bool unskilled = false;
+  for (int i = 0; i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* col = &pool->colonies[i];
+    if (!col->active || col->nation_id != nation) {
+      continue;
+    }
+    for (int s = 0; s < col->colonist_count && s < COLONIZE_COLONY_POP_MAX; ++s) {
+      if (!col->colonists[s].active) {
+        continue;
+      }
+      if (col->colonists[s].profession == COLONIZE_PROF_PREACHER) {
+        return 0; /* one already seated */
+      }
+      unskilled = unskilled ||
+                  (ai_euro_5952_occupation(pool, col, s) == COLONIZE_PROF_PREACHER &&
+                   (colonies_has_building_row(pool, col, COLONY_BUILDING_CHURCH) ||
+                    colonies_has_building_row(pool, col, COLONY_BUILDING_CATHEDRAL)) &&
+                   ai_euro_mission_colony(pool, ctx->col1, col));
+    }
+  }
+  if (!unskilled) {
+    return 0;
+  }
+  for (int i = 0; i < units_slot_end(ctx->units); ++i) {
+    const ColonizeUnit* u = &ctx->units->units[i];
+    if (u->active && u->nation_id == nation && u->profession == COLONIZE_PROF_PREACHER &&
+        units_type_kind(units_type(ctx->units, u->type_index)) == UNITS_KIND_COLONIST) {
+      return 0;
+    }
+  }
+  const int price = ai_euro_5952_job_price(COLONIZE_PROF_PREACHER);
+  if (price <= 0 || ai_euro_gold_free(ctx, nation) < price ||
+      !ai_euro_europe_train_expert(ctx, nation, COLONIZE_PROF_PREACHER)) {
+    return 0;
+  }
+  europe_nation_gold_add(ctx->europe, ctx->col1, nation, -(long)price);
+  return 1;
+}
+
 /* DOS-LITERAL FUN_5952_035e raw 95959-95972, asm 2a03-2a63. */
 COLONIZE_INTERNAL void ai_euro_5952_seed_horses(
   ColonizeTurnContext* ctx, ColonizeColony* col
