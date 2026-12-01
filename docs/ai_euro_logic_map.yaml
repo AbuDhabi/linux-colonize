@@ -733,7 +733,7 @@ graphs:
         fn: ai_euro_expand.c:ai_euro_try_wagon_haul
         dos: 20e6 wagon arms (iStack_34==0), LAB_457e origin walk, 8d4a village errand
         status: dos
-        note: "MOD_AI_IMPROVEMENTS #1906: an improved wagon first runs ai_euro_improved_wagon_haul: at an inland colony it loads 100-lots of crops, furs, silver and manufactures and heads for the nearest own coastal colony, where it unloads, then goes to the nearest inland colony with a lot no other wagon is bound for; with no haul the DOS band runs. The 5952 Wagon Train arm stays open past 1600 while the nation has fewer than one wagon per two inland colonies on the continent, and an inland colony tries its Custom House before the pop-4 stop."
+        note: "MOD_AI_IMPROVEMENTS #1906: an improved wagon first runs ai_euro_improved_wagon_haul: at an inland colony it loads 100-lots of crops, furs, silver and manufactures and heads for the nearest own coastal colony, where it unloads, then goes to the nearest inland colony with a lot no other wagon is bound for; with no haul the DOS band runs. The 5952 Wagon Train arm stays open past 1600 while the nation has fewer than one wagon per two inland colonies on the continent, and an inland colony tries its Custom House before the pop-4 stop. #1971: with no export haul, the wagon carries up to 100 horses from a colony with 104+ (keeping 52) to the nearest own colony under 52 on its continent; the wagon arm also opens for a continent with no wagon where one colony has horses to spare and another is short."
       - id: walk
         kind: step
         label: Course bound this act → one 479b walk

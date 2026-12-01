@@ -500,6 +500,103 @@ static const ColonizeColony* ai_euro_inland_haul_target(
   return best;
 }
 
+/* ===== Improved horse haul (#1971) ===== */
+
+/* Horses wanted to arm a Dragoon (the 5952 equip arm wants more than 51;
+ * under 2 none breed). A colony with twice that can spare a lot. */
+#define AI_EURO_HORSES_WANTED 52
+
+static int ai_euro_wagon_horses(const ColonizeUnitPool* units, const ColonizeUnit* wagon) {
+  int n = 0;
+  for (int h = 0; h < units_goods_hold_count(units, wagon->id); ++h) {
+    n += wagon->hold_goods_type[h] == COLONIZE_CARGO_HORSES ? units_hold_amount(units, wagon->id, h) : 0;
+  }
+  return n;
+}
+
+/* Nearest own colony on `cont` short of horses that no other own wagon is
+ * headed for (want_short), or the nearest with horses to spare. */
+static const ColonizeColony* ai_euro_horse_haul_target(
+  const ColonizeTurnContext* ctx, int nation, int cont, const ColonizeUnit* wagon, bool want_short
+) {
+  const ColonizeColony* best = NULL;
+  int best_d = INT_MAX;
+  for (int i = 0; i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* c = &ctx->colonies->colonies[i];
+    if (!c->active || c->nation_id != nation || map_continent_id_at(ctx->map, c->x, c->y) != cont ||
+        (want_short ? c->stock[COLONIZE_CARGO_HORSES] >= AI_EURO_HORSES_WANTED
+                    : c->stock[COLONIZE_CARGO_HORSES] < 2 * AI_EURO_HORSES_WANTED)) {
+      continue;
+    }
+    bool taken = false;
+    for (int ui = 0; want_short && ui < units_slot_end(ctx->units) && !taken; ++ui) {
+      const ColonizeUnit* o = &ctx->units->units[ui];
+      taken = o->active && o != wagon && o->nation_id == nation && o->orders == AI_EURO_ACT_GOAL &&
+              o->goto_x == c->x && o->goto_y == c->y && ai_euro_is_wagon_kind(ai_euro_unit_kind(ctx->units, o));
+    }
+    if (taken) {
+      continue;
+    }
+    const int d = map_dos_dist(c->x - wagon->x, c->y - wagon->y);
+    if (d < best_d) {
+      best_d = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/* MOD_AI_IMPROVEMENTS #1971 (not DOS): ships keep no horses (#1867) and the
+ * 2-horse gift is gone (4.1 C3), so a third of improved colonies never bred
+ * any and armed Soldiers where DOS armed Dragoons. An idle wagon takes a lot
+ * from a colony with 104+ horses (keeping 52) to the nearest one under 52 on
+ * its continent. -1 = no horse haul. */
+static int ai_euro_improved_horse_haul(
+  ColonizeTurnContext* ctx, int nation_id, ColonizeUnit* wagon, int cont, int cid, ColonizeColony* here
+) {
+  if (ai_euro_wagon_horses(ctx->units, wagon) > 0) {
+    if (here && here->stock[COLONIZE_CARGO_HORSES] < AI_EURO_HORSES_WANTED) {
+      for (int h = units_goods_hold_count(ctx->units, wagon->id) - 1; h >= 0; --h) {
+        if (wagon->hold_goods_type[h] == COLONIZE_CARGO_HORSES) {
+          (void)colonies_transfer_from_unit(ctx->colonies, cid, ctx->units, wagon->id, h, NULL);
+        }
+      }
+      return ai_euro_wagon_horses(ctx->units, wagon) > 0 ? 0 : -1;
+    }
+    const ColonizeColony* t = ai_euro_horse_haul_target(ctx, nation_id, cont, wagon, true);
+    if (t) {
+      ai_euro_set_goto(wagon, AI_EURO_ACT_GOAL, t->x, t->y);
+      return 0;
+    }
+    for (int h = units_goods_hold_count(ctx->units, wagon->id) - 1; here && h >= 0; --h) {
+      (void)colonies_transfer_from_unit(ctx->colonies, cid, ctx->units, wagon->id, h, NULL); /* nobody short now */
+    }
+    return -1;
+  }
+  if (units_first_goods_hold(ctx->units, wagon->id) >= 0) {
+    return -1;
+  }
+  const ColonizeColony* dest = ai_euro_horse_haul_target(ctx, nation_id, cont, wagon, true);
+  if (!dest) {
+    return -1;
+  }
+  if (here && here->stock[COLONIZE_CARGO_HORSES] >= 2 * AI_EURO_HORSES_WANTED) {
+    int qty = here->stock[COLONIZE_CARGO_HORSES] - AI_EURO_HORSES_WANTED;
+    qty = qty > 100 ? 100 : qty;
+    if (colonies_transfer_to_unit(ctx->colonies, cid, ctx->units, wagon->id, COLONIZE_CARGO_HORSES, qty) > 0) {
+      ai_euro_set_goto(wagon, AI_EURO_ACT_GOAL, dest->x, dest->y);
+      return 0;
+    }
+    return -1;
+  }
+  const ColonizeColony* src = ai_euro_horse_haul_target(ctx, nation_id, cont, wagon, false);
+  if (!src) {
+    return -1;
+  }
+  ai_euro_set_goto(wagon, AI_EURO_ACT_GOAL, src->x, src->y);
+  return 0;
+}
+
 /* MOD_AI_IMPROVEMENTS #1906 (not DOS): DOS wagons only sell one hold to a
  * village or park at home, so inland colonies kept their exports. An improved
  * wagon carries inland export lots to the nearest own coastal colony (where
@@ -511,9 +608,12 @@ static int ai_euro_improved_wagon_haul(ColonizeTurnContext* ctx, int nation_id, 
     return -1;
   }
   const int cid = colonies_id_at(ctx->colonies, wagon->x, wagon->y);
-  const ColonizeColony* here = cid >= 0 ? colonies_get(ctx->colonies, cid) : NULL;
+  ColonizeColony* here = cid >= 0 ? colonies_get_mut(ctx->colonies, cid) : NULL;
   if (here && (!here->active || here->nation_id != nation_id)) {
     here = NULL;
+  }
+  if (ai_euro_wagon_horses(ctx->units, wagon) > 0) {
+    return ai_euro_improved_horse_haul(ctx, nation_id, wagon, cont, cid, here); /* #1971 */
   }
   bool loaded = units_first_goods_hold(ctx->units, wagon->id) >= 0;
   if (loaded && here && !ai_euro_colony_inland(here)) {
@@ -539,7 +639,7 @@ static int ai_euro_improved_wagon_haul(ColonizeTurnContext* ctx, int nation_id, 
             wagon->y, loaded, cid, t ? t->x : -1, t ? t->y : -1);
   }
   if (!t) {
-    return -1;
+    return loaded ? -1 : ai_euro_improved_horse_haul(ctx, nation_id, wagon, cont, cid, here); /* #1971 */
   }
   ai_euro_set_goto(wagon, AI_EURO_ACT_GOAL, t->x, t->y);
   return 0;

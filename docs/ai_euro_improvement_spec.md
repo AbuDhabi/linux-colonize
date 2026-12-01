@@ -734,3 +734,5 @@ Warships, 2026-11-30 (#1964/#1965, user): Privateers stay to annoy the human. An
 
 
 Construction discount, 2026-12-01 (#1970, user): a difficulty-graded lever. An improved AI nation's construction projects, buildings and units alike, cost difficulty/8 fewer hammers and tools (Discoverer full price, Explorer 7/8, Conquistador 3/4, Governor 5/8, Viceroy half), through `colonies_cost_for` in colony_build.c; `colonies_construction_cost` applies it, so the gold to buy a project follows. Human colonies pay full price.
+
+Horses by wagon, 2026-12-01 (#1971, user): improved colonies bred few horses (no ship hauls them, #1867; no 2-horse gift, C3), so their equip arm armed Soldiers where DOS armed Dragoons. Hauling horses between colonies is a wagon's job: an improved wagon with no export haul carries up to 100 horses from a colony with 104+ (keeping 52) to the nearest own colony on its continent under 52, and a continent with no wagon builds one when one colony has horses to spare and another is short.

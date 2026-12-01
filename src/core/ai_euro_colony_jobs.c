@@ -2758,7 +2758,21 @@ COLONIZE_INTERNAL bool ai_euro_5952_inland_wagon_wanted(const ColonizeTurnContex
     wagons += u->active && u->nation_id == nation && ai_euro_unit_kind(ctx->units, u) == UNITS_KIND_WAGON &&
               map_continent_id_at(ctx->map, u->x, u->y) == cont;
   }
-  return inland > 0 && wagons < (inland + 1) / 2;
+  if (inland > 0 && wagons < (inland + 1) / 2) {
+    return true;
+  }
+  /* #1971: one wagon on a continent where a colony with horses to spare
+   * could stock one with none to breed. */
+  bool spare = false;
+  bool short_of = false;
+  for (int i = 0; wagons == 0 && i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* c = &ctx->colonies->colonies[i];
+    if (c->active && c->nation_id == nation && map_continent_id_at(ctx->map, c->x, c->y) == cont) {
+      spare = spare || c->stock[COLONIZE_CARGO_HORSES] >= 104;
+      short_of = short_of || c->stock[COLONIZE_CARGO_HORSES] < 52;
+    }
+  }
+  return spare && short_of;
 }
 
 COLONIZE_INTERNAL AiEuro5952CascadeStatus ai_euro_5952_cascade_head(AiEuro5952Cascade* s) {

@@ -729,6 +729,68 @@ static int unit_improved_wagon_hauls_inland_exports(void) {
   return rc;
 }
 
+/* #1971: an idle improved wagon at a colony with 300 horses loads 100
+ * (keeping 52) for the colony with none, and unloads them there. */
+static int unit_improved_wagon_hauls_horses(void) {
+  const int nation = 1;
+  ColonizeWorldMap map;
+  if (!fx_map_alloc(&map, 16, 16, 1, false)) {
+    return fail("horse-haul alloc map");
+  }
+  ColonizeUnitPool units;
+  fx_units_init(&units);
+  units.type_count = 1;
+  snprintf(units.types[0].name, sizeof(units.types[0].name), "Wagon Train");
+  units.types[0].kind_plus1 = UNITS_KIND_WAGON + 1;
+  units.types[0].movement = 2;
+  units.types[0].domain = COLONIZE_UNIT_DOMAIN_LAND;
+  units.types[0].cargo = 2;
+  ColonizeColonyPool colonies;
+  fx_colonies_init(&colonies);
+  ColonizeColony* herd = fx_colony_add(&colonies, nation, 4, 4, 3);
+  ColonizeColony* bare = fx_colony_add(&colonies, nation, 10, 10, 3);
+  herd->colony_flags = (uint8_t)(herd->colony_flags | COLONIZE_COLONY_FLAG_COASTAL);
+  bare->colony_flags = (uint8_t)(bare->colony_flags | COLONIZE_COLONY_FLAG_COASTAL);
+  herd->stock[COLONIZE_CARGO_HORSES] = 300;
+  const int wid = units_spawn(&units, 0, 4, 4);
+  ColonizeUnit* wagon = units_get(&units, wid);
+  if (!wagon) {
+    fx_map_free(&map);
+    return fail("horse-haul spawn");
+  }
+  wagon->nation_id = nation;
+  ColonizeCol1Save col1;
+  col1_save_init(&col1);
+  col1.player[nation].control = 1;
+  ColonizeTurnContext ctx;
+  memset(&ctx, 0, sizeof(ctx));
+  ctx.units = &units;
+  ctx.colonies = &colonies;
+  ctx.map = &map;
+  ctx.col1 = &col1;
+  ctx.col1_ok = true;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  int rc = 0;
+  (void)ai_euro_try_wagon_haul(&ctx, nation, wagon);
+  if (herd->stock[COLONIZE_CARGO_HORSES] != 200 || wagon->orders != AI_EURO_ACT_GOAL || wagon->goto_x != 10 ||
+      wagon->goto_y != 10) {
+    fprintf(stderr, "horse haul: horses left %d orders %d goto (%d,%d)\n", herd->stock[COLONIZE_CARGO_HORSES],
+            wagon->orders, wagon->goto_x, wagon->goto_y);
+    rc = fail("wagon did not load 100 horses for the colony with none");
+  }
+  if (rc == 0) {
+    wagon->x = 10;
+    wagon->y = 10;
+    (void)ai_euro_try_wagon_haul(&ctx, nation, wagon);
+    if (bare->stock[COLONIZE_CARGO_HORSES] != 100 || units_first_goods_hold(&units, wid) >= 0) {
+      rc = fail("wagon did not unload the horses");
+    }
+  }
+  mods_campaign_set(0);
+  fx_map_free(&map);
+  return rc;
+}
+
 static int unit_wagon_haul_tools_short(void) {
   const int nation = 1;
 
@@ -2109,6 +2171,7 @@ static int unit_4393_haul_pick_manowar_gate(void) {
 static const TestCase k_cases[] = {
     {"unit_specialty_flag_a_haul_match", unit_specialty_flag_a_haul_match},
     {"unit_improved_wagon_hauls_inland_exports", unit_improved_wagon_hauls_inland_exports},
+    {"unit_improved_wagon_hauls_horses", unit_improved_wagon_hauls_horses},
     {"unit_wagon_haul_tools_short", unit_wagon_haul_tools_short},
     {"unit_wagon_haul_muskets_short", unit_wagon_haul_muskets_short},
     {"unit_wagon_haul_lumber_short", unit_wagon_haul_lumber_short},
