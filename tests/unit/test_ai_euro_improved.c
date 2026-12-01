@@ -745,25 +745,25 @@ static int case_war_momentum(void) {
   for (int i = 0; i < 4; ++i) {
     ai_diplo_war_note_fight(0, 1);
   }
-  ai_diplo_war_note_capture(1, 0);
+  ai_diplo_war_note_capture(1, 0, 10);
   ai_diplo_war_note_fight(2, 3); /* not at war: ignored */
   fail |= ai_diplo_war_momentum(&ctx, 0, 1) != 3 + 2 - 2 || ai_diplo_war_momentum(&ctx, 1, 0) != 3 - 2 + 2;
   uint8_t blob[AI_DIPLO_WAR_LEDGER_SIZE];
   fail |= !ai_diplo_war_ledger_export(blob);
   ai_diplo_war_ledger_reset();
-  ai_diplo_war_ledger_import(blob);
-  col1.head.turn = 50; /* 40 turns on: fully tired */
-  fail |= ai_diplo_war_momentum(&ctx, 0, 1) != -4 + 2 - 2;
-  ai_diplo_war_note_capture(0, 1);
-  ai_diplo_war_note_capture(0, 1);
-  fail |= ai_diplo_war_momentum(&ctx, 0, 1) != -4 + 2 + 2;
+  ai_diplo_war_ledger_import(blob, sizeof blob);
+  col1.head.turn = 50; /* 40 turns on: tired, the capture 30+ turns old (#1975) */
+  fail |= ai_diplo_war_momentum(&ctx, 0, 1) != -7 + 2;
+  ai_diplo_war_note_capture(0, 1, 50);
+  ai_diplo_war_note_capture(0, 1, 50);
+  fail |= ai_diplo_war_momentum(&ctx, 0, 1) != -7 + 2 + 4;
   /* #1914: no encounter for 30 turns, so the treaty tick runs the peace
    * test itself; both sides are tired and sign. */
   for (int n = 0; n < 4; ++n) {
     col1.player[n].control = 1;
   }
-  ai_diplo_war_note_capture(1, 0);
-  ai_diplo_war_note_capture(1, 0);
+  ai_diplo_war_note_capture(1, 0, 50);
+  ai_diplo_war_note_capture(1, 0, 50);
   uint32_t turn = 50;
   ctx.turn_number = &turn;
   ctx.col1_ok = true;
@@ -780,6 +780,54 @@ static int case_war_momentum(void) {
   fail |= ai_diplo_war_ledger_export(blob);
   if (fail) {
     fprintf(stderr, "war momentum ledger mismatch\n");
+  }
+  return fail;
+}
+
+/* #1975: a winner's fights halve every 10 turns and its captures count for
+ * 30, so a war that stopped going anywhere ends. */
+static int case_war_momentum_fades(void) {
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  ai_diplo_war_ledger_reset();
+  static ColonizeCol1Save col1;
+  memset(&col1, 0, sizeof col1);
+  ColonizeTurnContext ctx;
+  memset(&ctx, 0, sizeof ctx);
+  uint32_t turn = 10;
+  ctx.col1 = &col1;
+  ctx.turn_number = &turn;
+  ctx.col1_ok = true;
+  ctx.human_nation = -1;
+  for (int n = 0; n < 4; ++n) {
+    col1.player[n].control = 1;
+  }
+  col1.head.turn = 11;
+  ai_diplo_or_both(&col1, 0, 1, AI_DIPLO_WAR);
+  for (int i = 0; i < 8; ++i) {
+    ai_diplo_war_note_fight(0, 1);
+  }
+  ai_diplo_war_note_capture(0, 1, 20);
+  ai_diplo_war_note_capture(0, 1, 20);
+  col1.head.turn = 49; /* 38 turns on: -6 + 4 + 4 */
+  int fail = ai_diplo_war_momentum(&ctx, 0, 1) != 2;
+  col1.head.turn = 50; /* captures 30 turns old: -6 + 4 */
+  fail |= ai_diplo_war_momentum(&ctx, 0, 1) != -2;
+  ai_diplo_treaty_timers(&ctx, 0); /* fights 8 -> 4, quiet peace test: -6 + 2, peace */
+  fail |= (col1.nation[0].euro_relation[1] & AI_DIPLO_WAR) != 0;
+  /* no floor on tiredness: 75 turns in, a winner at both caps tires too */
+  col1.head.turn = 100;
+  ai_diplo_or_both(&col1, 2, 3, AI_DIPLO_WAR);
+  for (int i = 0; i < 20; ++i) {
+    ai_diplo_war_note_fight(2, 3);
+  }
+  col1.head.turn = 175;
+  for (int i = 0; i < 3; ++i) {
+    ai_diplo_war_note_capture(2, 3, 175);
+  }
+  fail |= ai_diplo_war_momentum(&ctx, 2, 3) != 3 - 75 / 4 + 4 + 6;
+  mods_campaign_set(0);
+  if (fail) {
+    fprintf(stderr, "war momentum fades mismatch\n");
   }
   return fail;
 }
@@ -1085,6 +1133,7 @@ static const TestCase k_cases[] = {
   {"wide_islet_sites", case_wide_islet_sites},
   {"poor_site", case_poor_site},
   {"war_momentum", case_war_momentum},
+  {"war_momentum_fades", case_war_momentum_fades},
   {"craft_needs_inputs", case_craft_needs_inputs},
   {"upkeep_reserve", case_upkeep_reserve},
   {"income_average", case_income_average},

@@ -129,6 +129,7 @@
 /* ===================== Forward declarations & retired war-friction notes ===================== */
 static void ai_diplo_war_ledger_sync(const ColonizeCol1Save* col1, int a, int b);
 static bool ai_diplo_war_quiet_due(const ColonizeCol1Save* col1, int a, int b);
+static void ai_diplo_war_decay(const ColonizeCol1Save* col1, int a, int b);
 static void ai_diplo_war_mark_checked(const ColonizeCol1Save* col1, int a, int b);
 static void ai_diplo_13b0_treaty_tick(ColonizeTurnContext* ctx, int a, int b, bool quiet);
 static uint8_t* ai_diplo_timer_byte(ColonizeCol1Save* col1, int nation, int peer);
@@ -2732,6 +2733,7 @@ void ai_diplo_treaty_timers(ColonizeTurnContext* ctx, int nation_id) {
   /* MOD_AI_IMPROVEMENTS #1914 (not DOS): a war whose sides have not met for
    * AI_WAR_QUIET_TURNS still gets the 13b0 peace test (once per pair). */
   for (int other = nation_id + 1; other < 4; ++other) {
+    ai_diplo_war_decay(ctx->col1, nation_id, other); /* #1975 */
     if (ai_diplo_war_quiet_due(ctx->col1, nation_id, other)) {
       ai_diplo_13b0_treaty_tick(ctx, nation_id, other, true);
     }
@@ -3237,25 +3239,28 @@ void ai_euro_465b_privateer_sighting(
  * minus lost to it, since the war began, and the turn (+1) of the last 13b0
  * peace test (#1914). Kept only with the mod on, cleared when the pair's WAR
  * bits are; saved in RTST record 20. */
+enum { AI_WAR_TOOK_MAX = 7 };
 typedef struct {
   uint16_t start;
   int16_t fights;
-  int16_t colonies;
   uint16_t checked;
+  uint16_t took[AI_WAR_TOOK_MAX]; /* #1975: turn + 1 of colonies `a` took from `b`, newest replacing oldest */
 } AiDiploWar;
 
 static AiDiploWar s_war[4][4];
 
 /* A fresh war is worth AI_WAR_FRESH; that falls by one every AI_WAR_TIRE_TURNS
- * turns, to -AI_WAR_TIRED. */
+ * turns, without a floor (#1975: by ~70 turns it outweighs every other term,
+ * so any war ends at its next peace test). */
 enum {
   AI_WAR_WORTHY_WEIGHT = 4,
   AI_WAR_FRESH = 3,
   AI_WAR_TIRE_TURNS = 4,
-  AI_WAR_TIRED = 4,
   AI_WAR_FIGHTS_CAP = 4,   /* net fights / 2 */
   AI_WAR_COLONIES_CAP = 6, /* net colonies * 2 */
   AI_WAR_QUIET_TURNS = 30, /* #1914: peace test without an encounter */
+  AI_WAR_DECAY_TURNS = 10, /* #1975: fights halve */
+  AI_WAR_TOOK_TURNS = 30,  /* #1975: colonies taken count this long */
 };
 
 void ai_diplo_war_ledger_reset(void) {
@@ -3292,6 +3297,18 @@ static bool ai_diplo_war_pair(int a, int b) {
   return a >= 0 && a < 4 && b >= 0 && b < 4 && a != b && s_war[a][b].start != 0;
 }
 
+/* #1975: every AI_WAR_DECAY_TURNS the fights tally halves, and a colony
+ * taken counts for AI_WAR_TOOK_TURNS, so momentum weighs recent progress: a
+ * winner that kept fights it won and colonies it took 100 turns ago scored +4
+ * forever and never made peace (all-AI replays: wars of 100 and 180 turns
+ * with no capture after the first 70). */
+static void ai_diplo_war_decay(const ColonizeCol1Save* col1, int a, int b) {
+  if (ai_diplo_war_pair(a, b) && col1->head.turn % AI_WAR_DECAY_TURNS == 0) {
+    s_war[a][b].fights /= 2;
+    s_war[b][a].fights /= 2;
+  }
+}
+
 void ai_diplo_war_note_fight(int winner, int loser) {
   if (ai_diplo_war_pair(winner, loser)) {
     s_war[winner][loser].fights++;
@@ -3299,11 +3316,26 @@ void ai_diplo_war_note_fight(int winner, int loser) {
   }
 }
 
-void ai_diplo_war_note_capture(int captor, int loser) {
+void ai_diplo_war_note_capture(int captor, int loser, int turn) {
   if (ai_diplo_war_pair(captor, loser)) {
-    s_war[captor][loser].colonies++;
-    s_war[loser][captor].colonies--;
+    uint16_t* took = s_war[captor][loser].took;
+    int slot = 0;
+    for (int i = 1; i < AI_WAR_TOOK_MAX; ++i) {
+      if (took[i] < took[slot]) {
+        slot = i;
+      }
+    }
+    took[slot] = (uint16_t)(turn + 1);
   }
+}
+
+/* Colonies `a` took from `b` in the last AI_WAR_TOOK_TURNS turns. */
+static int ai_diplo_war_took_recent(const AiDiploWar* w, int turn) {
+  int n = 0;
+  for (int i = 0; i < AI_WAR_TOOK_MAX; ++i) {
+    n += w->took[i] && turn + 1 - (int)w->took[i] < AI_WAR_TOOK_TURNS;
+  }
+  return n;
 }
 
 static int ai_diplo_war_clamp(int v, int cap) {
@@ -3317,12 +3349,11 @@ int ai_diplo_war_momentum(const ColonizeTurnContext* ctx, int a, int b) {
   }
   const AiDiploWar* w = &s_war[a][b];
   const int turns = (int)ctx->col1->head.turn + 1 - (int)w->start;
-  int fresh = AI_WAR_FRESH - (turns > 0 ? turns : 0) / AI_WAR_TIRE_TURNS;
-  if (fresh < -AI_WAR_TIRED) {
-    fresh = -AI_WAR_TIRED;
-  }
+  const int fresh = AI_WAR_FRESH - (turns > 0 ? turns : 0) / AI_WAR_TIRE_TURNS;
+  const int turn = (int)ctx->col1->head.turn;
+  const int colonies = ai_diplo_war_took_recent(w, turn) - ai_diplo_war_took_recent(&s_war[b][a], turn);
   return m + fresh + ai_diplo_war_clamp(w->fights / 2, AI_WAR_FIGHTS_CAP) +
-         ai_diplo_war_clamp(w->colonies * 2, AI_WAR_COLONIES_CAP);
+         ai_diplo_war_clamp(colonies * 2, AI_WAR_COLONIES_CAP);
 }
 
 bool ai_diplo_war_ledger_export(uint8_t out[AI_DIPLO_WAR_LEDGER_SIZE]) {
@@ -3330,31 +3361,42 @@ bool ai_diplo_war_ledger_export(uint8_t out[AI_DIPLO_WAR_LEDGER_SIZE]) {
   for (int a = 0; a < 4; ++a) {
     for (int b = 0; b < 4; ++b) {
       const AiDiploWar* w = &s_war[a][b];
-      uint8_t* p = out + (a * 4 + b) * 8;
-      const uint16_t f = (uint16_t)w->fights;
-      const uint16_t c = (uint16_t)w->colonies;
-      p[0] = (uint8_t)w->start;
-      p[1] = (uint8_t)(w->start >> 8);
-      p[2] = (uint8_t)f;
-      p[3] = (uint8_t)(f >> 8);
-      p[4] = (uint8_t)c;
-      p[5] = (uint8_t)(c >> 8);
-      p[6] = (uint8_t)w->checked;
-      p[7] = (uint8_t)(w->checked >> 8);
+      uint8_t* p = out + (a * 4 + b) * AI_DIPLO_WAR_LEDGER_PAIR;
+      const uint16_t v[3 + AI_WAR_TOOK_MAX] = {w->start, (uint16_t)w->fights, w->checked,
+                                               w->took[0], w->took[1], w->took[2], w->took[3],
+                                               w->took[4], w->took[5], w->took[6]};
+      for (int k = 0; k < 3 + AI_WAR_TOOK_MAX; ++k) {
+        p[2 * k] = (uint8_t)v[k];
+        p[2 * k + 1] = (uint8_t)(v[k] >> 8);
+      }
       any = any || w->start != 0;
     }
   }
   return any;
 }
 
-void ai_diplo_war_ledger_import(const uint8_t in[AI_DIPLO_WAR_LEDGER_SIZE]) {
+/* v2 (#1975): 16 x {start, fights, checked, took[7]}; v1 (#1913): 16 x
+ * {start, fights, colonies, checked}, its net colonies dropped. */
+void ai_diplo_war_ledger_import(const uint8_t* in, size_t len) {
+  const bool v1 = len == AI_DIPLO_WAR_LEDGER_V1_SIZE;
+  if (!v1 && len != AI_DIPLO_WAR_LEDGER_SIZE) {
+    return;
+  }
+  memset(s_war, 0, sizeof s_war);
   for (int a = 0; a < 4; ++a) {
     for (int b = 0; b < 4; ++b) {
-      const uint8_t* p = in + (a * 4 + b) * 8;
-      s_war[a][b].start = (uint16_t)(p[0] | p[1] << 8);
-      s_war[a][b].fights = (int16_t)(uint16_t)(p[2] | p[3] << 8);
-      s_war[a][b].colonies = (int16_t)(uint16_t)(p[4] | p[5] << 8);
-      s_war[a][b].checked = (uint16_t)(p[6] | p[7] << 8);
+      const uint8_t* p = in + (a * 4 + b) * (v1 ? 8 : AI_DIPLO_WAR_LEDGER_PAIR);
+      AiDiploWar* w = &s_war[a][b];
+      w->start = (uint16_t)(p[0] | p[1] << 8);
+      w->fights = (int16_t)(uint16_t)(p[2] | p[3] << 8);
+      if (v1) {
+        w->checked = (uint16_t)(p[6] | p[7] << 8);
+        continue;
+      }
+      w->checked = (uint16_t)(p[4] | p[5] << 8);
+      for (int k = 0; k < AI_WAR_TOOK_MAX; ++k) {
+        w->took[k] = (uint16_t)(p[6 + 2 * k] | p[7 + 2 * k] << 8);
+      }
     }
   }
 }
