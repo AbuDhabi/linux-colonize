@@ -913,7 +913,8 @@ static int case_income_average(void) {
 
 /* #1959: the mission colony is the one where a Firebrand Preacher makes
  * most (Cathedral, then a standing Church, then SoL, then size); a nation
- * with more than three Firebrand Preachers seated gets one per three. */
+ * with more than three Firebrand Preachers seated gets one per three.
+ * #1968: coastal colonies only. */
 static int case_mission_colony(void) {
   ColonizeMsgCatalog names;
   assets_msg_init(&names);
@@ -932,6 +933,7 @@ static int case_mission_colony(void) {
     c->id = i;
     c->nation_id = 1;
     c->colonist_count = pops[i];
+    c->colony_flags = COLONIZE_COLONY_FLAG_COASTAL;
     for (int s = 0; s < pops[i]; ++s) {
       c->colonists[s].active = true;
     }
@@ -939,6 +941,12 @@ static int case_mission_colony(void) {
   ColonizeColony* big = &pool.colonies[0];
   ColonizeColony* small = &pool.colonies[1];
   int rc = 0;
+  big->colony_flags = 0; /* #1968: inland, never a mission colony */
+  if (ai_euro_mission_colony(&pool, &col1, big) || !ai_euro_mission_colony(&pool, &col1, small)) {
+    fprintf(stderr, "mission_colony: an inland colony is no mission colony\n");
+    rc = 1;
+  }
+  big->colony_flags = COLONIZE_COLONY_FLAG_COASTAL;
   if (!ai_euro_mission_colony(&pool, &col1, big) || ai_euro_mission_colony(&pool, &col1, small) ||
       ai_euro_mission_colony(&pool, &col1, &pool.colonies[2])) {
     fprintf(stderr, "mission_colony: no Church, want the bigger colony only\n");
@@ -964,7 +972,92 @@ static int case_mission_colony(void) {
   return rc;
 }
 
+/* #1968: a hull with a Firebrand Preacher aboard sails to the mission
+ * colony, not the nearer colony, until it holds three Firebrand Preachers. */
+static int case_preacher_ferry_dest(void) {
+  ColonizeMsgCatalog names;
+  assets_msg_init(&names);
+  static ColonizeUnitPool pool;
+  memset(&pool, 0, sizeof(pool));
+  static ColonizeColonyPool colonies;
+  colonies_init(&colonies);
+  ColonizeWorldMap map;
+  memset(&map, 0, sizeof(map));
+  char err[128];
+  if (!assets_msg_load_file(&names, "COLONIZE/NAMES.TXT") || !units_load_types(&pool, &names) ||
+      !colonies_load_buildings(&colonies, &names) || !map_alloc(&map, 16, 16, err, sizeof(err))) {
+    fprintf(stderr, "preacher_ferry_dest: setup failed\n");
+    assets_msg_free(&names);
+    return 1;
+  }
+  for (int i = 0; i < 16 * 16; ++i) {
+    map.terrain[i] = (i % 16 == 8) ? 2 : T_OCEAN; /* land column x = 8 */
+  }
+  const int pops[2] = {6, 4};
+  const int ys[2] = {2, 12};
+  for (int i = 0; i < 2; ++i) {
+    ColonizeColony* c = &colonies.colonies[i];
+    c->active = true;
+    c->id = i;
+    c->nation_id = 1;
+    c->x = 8;
+    c->y = ys[i];
+    c->colony_flags = COLONIZE_COLONY_FLAG_COASTAL;
+    c->colonist_count = pops[i];
+    c->population = pops[i];
+    for (int s = 0; s < pops[i]; ++s) {
+      c->colonists[s].active = true;
+    }
+  }
+  const int sid = units_spawn(&pool, units_find_type(&pool, "Caravel"), 6, 11);
+  const int pid = units_spawn_allow_stack(&pool, units_find_type(&pool, "Colonists"), 6, 11);
+  ColonizeUnit* ship = units_get(&pool, sid);
+  ColonizeUnit* pr = units_get(&pool, pid);
+  int rc = 0;
+  if (!ship || !pr) {
+    fprintf(stderr, "preacher_ferry_dest: spawn failed\n");
+    rc = 1;
+  } else {
+    ship->nation_id = 1;
+    pr->nation_id = 1;
+    pr->profession = COLONIZE_PROF_PREACHER;
+    pr->aboard_ship_id = ship->id;
+    ColonizeTurnContext ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.units = &pool;
+    ctx.colonies = &colonies;
+    ctx.map = &map;
+    int x = -1;
+    int y = -1;
+    mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+    if (!ai_euro_preacher_ferry_dest(&ctx, ship, 1, &x, &y) || x != 8 || y != 2) {
+      fprintf(stderr, "preacher_ferry_dest: want the mission colony at (8,2), got (%d,%d)\n", x, y);
+      rc = 1;
+    }
+    for (int s = 0; s < 3; ++s) {
+      colonies.colonies[0].colonists[s].profession = COLONIZE_PROF_PREACHER;
+    }
+    if (rc == 0 && ai_euro_preacher_ferry_dest(&ctx, ship, 1, &x, &y)) {
+      fprintf(stderr, "preacher_ferry_dest: the mission colony already has three\n");
+      rc = 1;
+    }
+    for (int s = 0; s < 3; ++s) {
+      colonies.colonies[0].colonists[s].profession = 0;
+    }
+    pr->profession = 0;
+    if (rc == 0 && ai_euro_preacher_ferry_dest(&ctx, ship, 1, &x, &y)) {
+      fprintf(stderr, "preacher_ferry_dest: no Firebrand Preacher aboard\n");
+      rc = 1;
+    }
+    mods_campaign_set(0);
+  }
+  map_free(&map);
+  assets_msg_free(&names);
+  return rc;
+}
+
 static const TestCase k_cases[] = {
+  {"preacher_ferry_dest", case_preacher_ferry_dest},
   {"colony_focus_small_cash", case_colony_focus_small_cash},
   {"pjob_resume", case_pjob_resume},
   {"pioneer_released", case_pioneer_released},

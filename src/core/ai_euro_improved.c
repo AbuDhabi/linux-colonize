@@ -541,11 +541,11 @@ int ai_euro_expert_target(const ColonizeTurnContext* ctx, const ColonizeUnit* u,
 /* Crosses are the nation's, so they are worked where a Firebrand Preacher
  * makes most: a Cathedral doubles him, then a standing Church (so the pick
  * holds while SoL moves), then SoL adds to him, then size. -1: under 3
- * colonists, too few to spare one. */
+ * colonists, too few to spare one, or inland. */
 static int ai_euro_mission_score(const ColonizeColonyPool* pool, const ColonizeCol1Save* col1, const ColonizeColony* c) {
   const int pop = colonies_headcount(c);
-  if (pop < 3) {
-    return -1;
+  if (pop < 3 || (c->colony_flags & COLONIZE_COLONY_FLAG_COASTAL) == 0) {
+    return -1; /* #1968: coastal only, so hulls can land Preachers there */
   }
   const bool cathedral = colonies_has_building_row(pool, c, COLONY_BUILDING_CATHEDRAL);
   const bool church = cathedral || colonies_has_building_row(pool, c, COLONY_BUILDING_CHURCH);

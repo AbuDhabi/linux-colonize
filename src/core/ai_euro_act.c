@@ -482,6 +482,7 @@ static int ai_euro_20e6_ship_dos(ColonizeTurnContext* ctx, ColonizeUnit* u, int 
       const bool sail_gate =
         tile_stack_others > 0 && (civ != 0 || ((pioneers != tile_stack_others || urgency > 0x18) && entry_unload_mask == 0));
       if (ai_euro_pioneer_ferry_dest(ctx, u, nation_id, true, &cx, &cy) || /* #1887 */
+          ai_euro_preacher_ferry_dest(ctx, u, nation_id, &cx, &cy) ||     /* #1968 */
           (sail_gate && ai_euro_20e6_colony_sail_pick(ctx, u, nation_id, mil, pioneers_b4, urgency, &cx, &cy))) {
         u->col1_ai_plan = 0x34; /* -> 27f5 -> 20c6 with DX = '4' (OVL14 0x3f47) */
         ai_euro_set_goto(u, AI_EURO_ACT_GOAL, cx, cy);

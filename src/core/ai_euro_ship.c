@@ -1592,7 +1592,8 @@ int ai_euro_try_ship_trade_haul_snapshot(
     const int urgency = ai_euro_0a60_work_registered(nation_id);
     int cx = 0;
     int cy = 0;
-    if (ai_euro_pioneer_ferry_dest(ctx, ship, nation_id, true, &cx, &cy)) { /* #1887 */
+    if (ai_euro_pioneer_ferry_dest(ctx, ship, nation_id, true, &cx, &cy) || /* #1887 */
+        ai_euro_preacher_ferry_dest(ctx, ship, nation_id, &cx, &cy)) {     /* #1968 */
       ship->col1_ai_plan = 0x34;
       ai_euro_set_goto(ship, AI_EURO_ACT_GOAL, cx, cy);
       return 2;
@@ -2007,6 +2008,76 @@ bool ai_euro_pioneer_ferry_dest(
   }
   free(seen);
   return best > 0;
+}
+
+/*
+ * MOD_AI_IMPROVEMENTS #1968 (not DOS): with a Firebrand Preacher aboard or
+ * boarding, the nearest mission colony (ai_euro_mission_colony) this hull
+ * reaches by sea that has fewer than three Firebrand Preachers, counting
+ * those living there and those walking or sailing there on other hulls.
+ * False once the hull stands on such a colony: he lands there.
+ */
+bool ai_euro_preacher_ferry_dest(
+  ColonizeTurnContext* ctx, const ColonizeUnit* ship, int nation, int* out_x, int* out_y
+) {
+  if (!ai_euro_improved(ctx, nation) || !ctx->map || !ctx->colonies || !ctx->units ||
+      !map_in_bounds(ctx->map, ship->x, ship->y)) {
+    return false;
+  }
+  bool aboard = false;
+  for (int i = 0; i < units_slot_end(ctx->units) && !aboard; ++i) {
+    const ColonizeUnit* u = &ctx->units->units[i];
+    aboard = u->active && u->id != ship->id && u->profession == COLONIZE_PROF_PREACHER &&
+             units_type_is_colonist(units_type(ctx->units, u->type_index)) &&
+             (u->aboard_ship_id == ship->id ||
+              (u->aboard_ship_id < 0 && u->x == ship->x && u->y == ship->y && u->orders == UNITS_ORDER_SENTRY));
+  }
+  if (!aboard) {
+    return false;
+  }
+  const ColonizeCol1Save* col1 = ctx->col1_ok ? ctx->col1 : NULL;
+  uint8_t* seen = (uint8_t*)calloc((size_t)ctx->map->width * ctx->map->height, 1);
+  if (!seen || !ai_euro_sea_reach(ctx->map, ship->x, ship->y, seen)) {
+    free(seen);
+    return false;
+  }
+  bool found = false;
+  bool here = false;
+  int best_d = INT_MAX;
+  for (int i = 0; i < COLONIZE_COLONIES_MAX && !here; ++i) {
+    const ColonizeColony* c = &ctx->colonies->colonies[i];
+    const bool on = c->x == ship->x && c->y == ship->y;
+    if (!c->active || c->nation_id != nation || (!on && !ai_euro_sea_touches(ctx->map, seen, c->x, c->y)) ||
+        !ai_euro_mission_colony(ctx->colonies, col1, c)) {
+      continue;
+    }
+    int firebrands = 0;
+    for (int s = 0; s < c->colonist_count && s < COLONIZE_COLONY_POP_MAX; ++s) {
+      firebrands += c->colonists[s].active && c->colonists[s].profession == COLONIZE_PROF_PREACHER;
+    }
+    for (int k = 0; k < units_slot_end(ctx->units); ++k) {
+      const ColonizeUnit* o = &ctx->units->units[k];
+      if (!o->active || o->nation_id != nation || o->profession != COLONIZE_PROF_PREACHER ||
+          o->aboard_ship_id == ship->id) {
+        continue;
+      }
+      const ColonizeUnit* carrier = o->aboard_ship_id >= 0 ? units_get_const(ctx->units, o->aboard_ship_id) : o;
+      firebrands += carrier && carrier->goto_x == c->x && carrier->goto_y == c->y && !(o->x == c->x && o->y == c->y);
+    }
+    if (firebrands >= COLONIZE_BUILDING_MAX_WORKERS) {
+      continue;
+    }
+    const int d = map_dos_dist(c->x - ship->x, c->y - ship->y);
+    here = on;
+    if (d < best_d) {
+      found = true;
+      best_d = d;
+      *out_x = c->x;
+      *out_y = c->y;
+    }
+  }
+  free(seen);
+  return found && !here;
 }
 
 /*

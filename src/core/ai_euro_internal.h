@@ -784,6 +784,11 @@ int ai_euro_colony_build_tools(ColonizeTurnContext* ctx, int nation, const Colon
 bool ai_euro_pioneer_ferry_dest(
   ColonizeTurnContext* ctx, const ColonizeUnit* ship, int nation, bool need_aboard, int* out_x, int* out_y
 );
+/* #1968: nearest mission colony the hull reaches with under three Firebrand
+ * Preachers, when one is aboard or boarding; false once it stands on one. */
+bool ai_euro_preacher_ferry_dest(
+  ColonizeTurnContext* ctx, const ColonizeUnit* ship, int nation, int* out_x, int* out_y
+);
 bool ai_euro_pioneer_released(ColonizeTurnContext* ctx, ColonizeUnit* u);
 /* RTST record: {u8 nation, x, y, kind} per job. */
 #define AI_EURO_PJOB_EXPORT_MAX (4 * AI_EURO_PJOB_MAX * 4)
