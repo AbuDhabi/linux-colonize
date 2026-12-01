@@ -765,11 +765,11 @@ bool ai_euro_export_pickup_dest(
   ColonizeTurnContext* ctx, const ColonizeUnit* ship, int nation, int* out_x, int* out_y
 );
 /* #1893: cargo holds an improved nation wants per colony before a sale-good
- * backlog makes it buy a hull (3 until #1932). */
-#define AI_EURO_FLEET_HOLDS_PER_COLONY 2
+ * backlog makes it buy a hull (3 until #1932, 2 until #1978). */
+#define AI_EURO_FLEET_HOLDS_PER_COLONY 3
 /* #1964: Frigates (strongest nation) or Privateers (the rest) an improved
- * nation keeps (DOS bought ~1.5 Privateers a nation by t300). */
-#define AI_EURO_WARSHIPS 2
+ * nation keeps (DOS bought ~1.5 Privateers a nation by t300; 2 until #1978). */
+#define AI_EURO_WARSHIPS 4
 bool ai_euro_improved_fleet_short(const ColonizeTurnContext* ctx, int nation_id);
 /* #1974: dock colonists beyond the fleet's holds (0 = none or mod off). */
 int ai_euro_improved_dock_overflow(const ColonizeTurnContext* ctx, int nation_id);
