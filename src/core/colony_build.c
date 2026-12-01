@@ -745,6 +745,17 @@ bool colonies_destroy_building(ColonizeColonyPool* pool, int colony_id, int buil
   return true;
 }
 
+int colonies_cost_for(const ColonizeCol1Save* col1, int nation_id, int cost) {
+  if (!col1) {
+    col1 = g_colonies_col1;
+  }
+  if (cost <= 0 || !col1 || !ai_euro_improved_nation(col1, -1, nation_id)) {
+    return cost;
+  }
+  const int d = col1->head.difficulty > 4 ? 4 : (int)col1->head.difficulty;
+  return cost - cost * d / 8; /* #1970: Discoverer full price, Viceroy half */
+}
+
 /* Shared by colonies_construction_gold_cost/_tools_needed/_buy_construction:
  * the current project's hammers/tools_cost, whether it's a real building or
  * a unit-type project (colonies_unit_build_info). False if there's no
@@ -759,18 +770,21 @@ bool colonies_construction_cost(
     return false;
   }
   const char* uname = NULL;
-  if (colonies_unit_build_info(colony->building_in_production, &uname, hammers, tools_cost)) {
-    return true;
-  }
-  const ColonizeBuildingType* bt = colonies_building_type(pool, colony->building_in_production);
-  if (!bt || bt->hammers <= 0) {
-    return false;
+  int h = 0;
+  int t = 0;
+  if (!colonies_unit_build_info(colony->building_in_production, &uname, &h, &t)) {
+    const ColonizeBuildingType* bt = colonies_building_type(pool, colony->building_in_production);
+    if (!bt || bt->hammers <= 0) {
+      return false;
+    }
+    h = bt->hammers;
+    t = bt->tools_cost;
   }
   if (hammers) {
-    *hammers = bt->hammers;
+    *hammers = colonies_cost_for(NULL, colony->nation_id, h);
   }
   if (tools_cost) {
-    *tools_cost = bt->tools_cost;
+    *tools_cost = colonies_cost_for(NULL, colony->nation_id, t);
   }
   return true;
 }
@@ -837,7 +851,12 @@ bool colonies_try_complete_building_ex(
   }
   const int bid = col->building_in_production;
   const ColonizeBuildingType* bt = colonies_building_type(pool, bid);
-  if (!bt || bt->hammers <= 0 || col->hammers < bt->hammers) {
+  if (!bt || bt->hammers <= 0) {
+    return false;
+  }
+  const int need_hammers = colonies_cost_for(col1, col->nation_id, bt->hammers); /* #1970 */
+  const int need_tools = colonies_cost_for(col1, col->nation_id, bt->tools_cost);
+  if (col->hammers < need_hammers) {
     return false;
   }
   const int bid_row = colonies_building_type_row(pool, bid);
@@ -859,7 +878,7 @@ bool colonies_try_complete_building_ex(
   if (bid_row == COLONY_BUILDING_WAREHOUSE_EXPANSION && col->warehouse_level > 1u) {
     return false;
   }
-  if (bt->tools_cost > 0 && col->stock[COLONIZE_CARGO_TOOLS] < bt->tools_cost) {
+  if (need_tools > 0 && col->stock[COLONIZE_CARGO_TOOLS] < need_tools) {
     /* DOS-LITERAL FUN_364b_0688 Phase L raw 57748-57774: human colonies
      * stop for @NEEDTOOLS; AI and Crown colonies are given the missing tools
      * by setting stock to the requirement, then continue through completion.
@@ -871,11 +890,11 @@ bool colonies_try_complete_building_ex(
     if (human || !col1 || ai_euro_improved_nation(col1, -1, col->nation_id)) {
       return false;
     }
-    col->stock[COLONIZE_CARGO_TOOLS] = bt->tools_cost;
+    col->stock[COLONIZE_CARGO_TOOLS] = need_tools;
   }
   /* raw 57768-57770: Phase L spends the tools, then calls FUN_364b_0114. */
-  if (bt->tools_cost > 0) {
-    col->stock[COLONIZE_CARGO_TOOLS] -= bt->tools_cost;
+  if (need_tools > 0) {
+    col->stock[COLONIZE_CARGO_TOOLS] -= need_tools;
   }
   /* DS:0x34a — colony-screen reveal + 0x54; FUN_364b_0114 raw 56965-56967
    * skips Warehouse Expansion (0x10) and Capitol Expansion (0x1f). DOS resets
@@ -906,7 +925,7 @@ bool colonies_try_complete_building_ex(
   if (dos_buggy_behavior()) {
     col->hammers = 0;
   } else {
-    col->hammers -= bt->hammers;
+    col->hammers -= need_hammers;
   }
   /*
    * port_bugs.md: an upgrade takes its workers with it — DOS has no per-building
@@ -977,6 +996,8 @@ int colonies_try_complete_unit_construction(
   if (!colonies_unit_build_info(col->building_in_production, &name, &hammers_need, &tools_cost)) {
     return -1;
   }
+  hammers_need = colonies_cost_for(col1, col->nation_id, hammers_need); /* #1970 */
+  tools_cost = colonies_cost_for(col1, col->nation_id, tools_cost);
   if (hammers_need <= 0 || col->hammers < hammers_need) {
     return -1;
   }

@@ -59,7 +59,8 @@ void turn_colony_unit_construction_one(const ColonizeWorld* ctx, ColonizeColony*
       colonies_wagon_cap_reached(ctx->col1_ok ? ctx->col1 : NULL, col->nation_id)) {
     int hammers_need = 0;
     if (colonies_unit_build_info(col->building_in_production, NULL, &hammers_need, NULL) &&
-        hammers_need > 0 && col->hammers >= hammers_need) {
+        hammers_need > 0 &&
+        col->hammers >= colonies_cost_for(ctx->col1_ok ? ctx->col1 : NULL, col->nation_id, hammers_need)) {
       col->colony_flags =
         (uint8_t)(col->colony_flags | COLONIZE_COLONY_FLAG_BUILD_COMPLETE);
       /* port_bugs.md #789 (REFUTED): FUN_364b_0114 does call the popup thunk

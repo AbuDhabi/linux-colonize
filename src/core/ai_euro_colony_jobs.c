@@ -2286,7 +2286,7 @@ static int ai_euro_5952_try_build(AiEuro5952Cascade* s, int dos_id) {
       ret = 0;
       if (idx >= 0 && ai_euro_5952_can_build(s, idx)) {
         const ColonizeBuildingType* bt = colonies_building_type(s->pool, idx);
-        if (bt && ai_euro_5952_tools_out_of_reach(s, bt->tools_cost)) {
+        if (bt && ai_euro_5952_tools_out_of_reach(s, colonies_cost_for(NULL, s->nation, bt->tools_cost))) {
           ret = 1;
         } else {
           s->col->building_in_production = idx; /* asm 5952:0248 `+0x94 = id` */
@@ -2319,7 +2319,7 @@ static void ai_euro_5952_set_unit_project(AiEuro5952Cascade* s, int unit_row) {
     ai_euro_improved(s->ctx, s->nation) &&
     ai_euro_improved_war_enemy_near(s->ctx, s->nation, s->col->x, s->col->y, 6, true);
   if (colonies_unit_build_info(unit_row + 0x1f, NULL, NULL, &tools) && !war_artillery &&
-      ai_euro_5952_tools_out_of_reach(s, tools)) {
+      ai_euro_5952_tools_out_of_reach(s, colonies_cost_for(NULL, s->nation, tools))) {
     s->col->building_in_production = -1;
     return;
   }
@@ -3236,13 +3236,15 @@ static AiEuro5952CascadeStatus ai_euro_5952_cascade_idle_fill(AiEuro5952Cascade*
   int best_hammers = INT_MAX;
   for (int i = 0; col->building_in_production < 0 && i < s->n_buildable; ++i) {
     const ColonizeBuildingType* bt = colonies_building_type(s->pool, s->buildable[i]);
-    if (bt && bt->tools_cost <= col->stock[COLONIZE_CARGO_TOOLS] && bt->hammers < best_hammers) {
+    if (bt && colonies_cost_for(NULL, s->nation, bt->tools_cost) <= col->stock[COLONIZE_CARGO_TOOLS] &&
+        bt->hammers < best_hammers) {
       best_hammers = bt->hammers;
     }
   }
   for (int i = 0; col->building_in_production < 0 && i < s->n_buildable; ++i) {
     const ColonizeBuildingType* bt = colonies_building_type(s->pool, s->buildable[i]);
-    if (bt && bt->tools_cost <= col->stock[COLONIZE_CARGO_TOOLS] && bt->hammers == best_hammers) {
+    if (bt && colonies_cost_for(NULL, s->nation, bt->tools_cost) <= col->stock[COLONIZE_CARGO_TOOLS] &&
+        bt->hammers == best_hammers) {
       col->building_in_production = s->buildable[i];
       col->colony_flags =
         (uint8_t)(col->colony_flags & (uint8_t)~COLONIZE_COLONY_FLAG_BUILD_COMPLETE);

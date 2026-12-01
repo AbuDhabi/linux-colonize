@@ -1817,6 +1817,58 @@ static int case_improved_preacher_train(void) {
   return rc;
 }
 
+/* #1970: an improved AI pays difficulty/8 less hammers and tools, and
+ * completes its project at the cut price. */
+static int case_improved_cost_discount(void) {
+  Fx f;
+  if (fx_build(&f, 3) != 0) {
+    return 1;
+  }
+  const int dock = bld(&f, "Docks");
+  const ColonizeBuildingType* bt = colonies_building_type(&f.colonies, dock);
+  int rc = 0;
+  if (!bt || bt->hammers <= 0) {
+    fx_done(&f);
+    return fail("no Docks row");
+  }
+  f.col->building_in_production = dock;
+  f.col1.head.difficulty = 4;
+  int h = 0;
+  int t = 0;
+  if (!colonies_construction_cost(&f.colonies, f.col, &h, &t) || h != bt->hammers) {
+    rc = fail("mod off, yet a discount");
+  }
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  if (colonies_cost_for(&f.col1, NATION, 64) != 32 || colonies_cost_for(&f.col1, NATION, 0) != 0) {
+    rc = fail("Viceroy: want half price");
+  }
+  f.col1.head.difficulty = 1;
+  if (colonies_cost_for(&f.col1, NATION, 64) != 56) {
+    rc = fail("Explorer: want 7/8 price");
+  }
+  f.col1.head.difficulty = 0;
+  if (colonies_cost_for(&f.col1, NATION, 64) != 64) {
+    rc = fail("Discoverer: want full price");
+  }
+  f.col1.player[NATION].control = 0;
+  f.col1.head.difficulty = 4;
+  if (colonies_cost_for(&f.col1, NATION, 64) != 64) {
+    rc = fail("human colony discounted");
+  }
+  f.col1.player[NATION].control = 1;
+  const int need = bt->hammers - bt->hammers * 4 / 8;
+  f.col->hammers = need;
+  f.col->stock[COLONIZE_CARGO_TOOLS] = 100;
+  if (rc == 0 && (!colonies_try_complete_building_ex(&f.colonies, f.col->id, &f.col1) ||
+                  !f.col->has_building[dock] || f.col->hammers != 0 ||
+                  f.col->stock[COLONIZE_CARGO_TOOLS] != 100 - (bt->tools_cost - bt->tools_cost * 4 / 8))) {
+    rc = fail("Viceroy improved colony did not complete Docks at half price");
+  }
+  mods_campaign_set(0);
+  fx_done(&f);
+  return rc;
+}
+
 /* #1944: at the first recruits' 140 and 160 gold (x 9/8 = 337) the 1100
  * Farmer the farming colonist needs is met by dock recruits instead. */
 static int case_improved_surplus_recruits_over_dear_expert(void) {
@@ -2597,6 +2649,7 @@ static const TestCase k_cases[] = {
   {"case_improved_inland_wagon_wanted", case_improved_inland_wagon_wanted},
   {"case_improved_surplus_trains_experts", case_improved_surplus_trains_experts},
   {"case_improved_preacher_train", case_improved_preacher_train},
+  {"case_improved_cost_discount", case_improved_cost_discount},
   {"case_improved_surplus_recruits_over_dear_expert", case_improved_surplus_recruits_over_dear_expert},
   {"case_seam_colony_tick_unseat_all", case_seam_colony_tick_unseat_all},
   {"case_blacksmith_gate_reads_local_1b0", case_blacksmith_gate_reads_local_1b0},

@@ -1029,6 +1029,7 @@ static int turn_project_tools_cost(const ColonizeColonyPool* pool, const Coloniz
     }
     tools_cost = bt->tools_cost;
   }
+  tools_cost = colonies_cost_for(NULL, colony->nation_id, tools_cost); /* #1970 */
   return tools_cost > 0 ? tools_cost : 0;
 }
 
@@ -1823,7 +1824,7 @@ COLONIZE_INTERNAL void turn_produce_hammers(TurnProduceCtx* pc) {
     const int brow = colonies_building_type_row(pool, bip);
     const int tools_before = colony->stock[COLONIZE_CARGO_TOOLS];
     if (!bt || colonies_unit_build_info(bip, NULL, NULL, NULL) || bt->hammers <= 0 ||
-        colony->hammers < bt->hammers) {
+        colony->hammers < colonies_cost_for(col1, colony->nation_id, bt->hammers) /* #1970 */) {
       /* below threshold or a unit project: nothing here */
     } else if (!colonies_dos_owns_row(pool, colony, brow)) {
       const char* bname = colonies_building_name(pool, bip);

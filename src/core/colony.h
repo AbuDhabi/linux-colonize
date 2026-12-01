@@ -830,7 +830,11 @@ const char* colonies_eject_role_name(int role);
 
 /* unit construction project info wrapper (see docs/colony.md#colonies_unit_build_info) */
 bool colonies_unit_build_info(int raw_code, const char** name, int* hammers, int* tools_cost);
-/* The current project's hammers / tools_cost, building or unit; false if none. */
+/* MOD_AI_IMPROVEMENTS #1970 (not DOS): a construction hammers/tools `cost` as
+ * `nation_id` pays it; an improved AI nation pays difficulty/8 less (col1 NULL:
+ * the bound save). */
+int colonies_cost_for(const ColonizeCol1Save* col1, int nation_id, int cost);
+/* The current project's hammers / tools_cost (#1970 discount applied), building or unit; false if none. */
 bool colonies_construction_cost(
   const ColonizeColonyPool* pool, const ColonizeColony* colony, int* hammers, int* tools_cost
 );
