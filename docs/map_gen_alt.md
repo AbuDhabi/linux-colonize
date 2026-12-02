@@ -70,8 +70,8 @@ doubled to +32 / -32); tiles below 0 are water.
    refill the air to the climate's moisture; each land tile takes what arrives
    from one tile upwind and drops a share as rain: `RAIN_BASE_DEP`, plus
    `RAIN_OROGRAPHIC` per elevation unit the wind climbs, halved where it
-   descends. Ranges get a wet windward and a dry lee side (rain shadow). Land
-   touching water (8-neighbour) with rain 0 gets 1, so no desert lies on a shore.
+   descends. Ranges get a wet windward and a dry lee side (rain shadow). Shores
+   and river valleys get no extra rain, so coastal deserts and desert rivers happen.
 6. **Temperature.** Horizontal bands Hot (3), Warm (2), Lukewarm (1), Temperate (0), Cool (-1),
    Cold (-2) from the equator to each
    rim (Cold only the `k_cold_rows` rows at the edge; arctic is useless land), then `TEMP_SMEAR_ITERS` passes mixing each tile half-and-half with the
@@ -91,19 +91,24 @@ doubled to +32 / -32); tiles below 0 are water.
    (`ROUTE_NOISE` over `ROUTE_CELL` tiles; routing only) so flat plate interiors
    form valleys. Rain accumulates downstream; `RIVER_MINOR_FLOW` makes a minor
    river, `RIVER_MAJOR_FLOW` a major one, so wet basins get more, bigger rivers
-   with tributaries. Rivers shorter than `RIVER_MIN_LEN` at the mouth, and branches
-   that would run 4-adjacent to another river (they draw as one blob), are dropped.
+   with tributaries. A river rises only on a wet tile (rain at least
+   `RIVER_SOURCE_SD` (0.5) standard deviations above the land mean) or on a tile
+   with some rain whose downstream tile is wetter (downhill, rain rising), then
+   follows the drainage down to the sea or a lake, across dry land if it has to. Rivers shorter than
+   `RIVER_MIN_LEN` at the mouth, and branches that would run 4-adjacent to another
+   river (they draw as one blob), are dropped; a head a dropped branch leaves on a
+   dry tile is trimmed back to a wet tile or a junction.
    A river tile loses its hill / mountain (DOS never stores both), arctic carries
-   none, and the water tile at the mouth gets the river bit (estuary). Each river
-   tile then gains 1 rain (major river 2). With that bonus in, rain becomes
-   terrain: no rain is desert (tundra stays tundra, left unforested); rain more than one standard deviation below the land
+   none, and the water tile at the mouth gets the river bit (estuary). Then rain
+   becomes terrain: no rain is desert (tundra stays tundra, left unforested); rain more than one standard deviation below the land
    mean dries (plains -> tundra, prairie -> plains, grassland -> prairie, savannah
    -> grassland); more than one above moistens (savannah -> swamp, grassland ->
-   marsh, prairie -> grassland, plains -> prairie, tundra -> plains). So a river through a dry basin is never desert.
+   marsh, prairie -> grassland, plains -> prairie, tundra -> plains).
 9. **Forest** on `FOREST_PERCENT` (90) % of flat non-arctic land, except rainless
    tundra and tundra touching arctic (zero chance, the ice edge stays bare). Desert becomes
    scrub forest only near its edge: 90 % next to a tile that is neither desert nor
-   scrub, 50 % two tiles in, 10 % three, never deeper (`k_scrub_percent`).
+   scrub, 50 % two tiles in or next to water only, 10 % three, never deeper
+   (`k_scrub_percent`).
 10. **Shared tail.** High seas: per row, open water walked west from the east edge
     (east half only), minus tiles within 2 of land, kept only while contiguous with
     the edge (the Euro landfall walk needs that). Then `map_gen_finalize_border_and_forest`,

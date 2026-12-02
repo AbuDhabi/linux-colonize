@@ -93,6 +93,7 @@ static const float k_moisture_by_climate[4] = {60.0f, 100.0f, 140.0f, 180.0f};
 #define RAIN_BASE_DEP 0.05f   /* share of carried moisture dropped per land tile */
 #define RAIN_OROGRAPHIC 0.02f /* extra share per elevation unit the wind climbs */
 #define RAIN_LEE_FACTOR 0.5f  /* descending air drops less */
+#define RIVER_SOURCE_SD 0.5   /* a river rises only this far above the land rain mean */
 #define WARP_AMP 4.0f         /* crust warp: coarse octave displacement, tiles (finer 40%, 25%) */
 #define WIND_DEFLECT 0.7f     /* share of the uphill wind component a steep slope turns */
 #define WIND_GRAD_FULL 24.0f  /* slope (elevation units per tile) that deflects fully */
@@ -691,19 +692,6 @@ static void rainfall(AltGen* g, int climate) {
   for (int i = 0; i < N; ++i) {
     g->rain[i] = g->elev[i] < 0 ? 0 : (int)(rain_f[i] * (float)RAIN_SCALE + 0.5f);
   }
-  /* No desert on a shore: dry coastal land gets the minimum rain. */
-  for (int k = 0; k < g->active_count; ++k) {
-    const int i = g->active[k];
-    if (g->elev[i] < 0 || g->rain[i] > 0) {
-      continue;
-    }
-    for (int d = 0; d < 8; ++d) {
-      if (g->elev[i + MAP_DIR8_DY[d] * W + MAP_DIR8_DX[d]] < 0) {
-        g->rain[i] = 1;
-        break;
-      }
-    }
-  }
 }
 
 /* Rows from (y) to the nearer active north / south edge; negative in the rim. */
@@ -861,9 +849,9 @@ static bool touches_arctic(const AltGen* g, int i) {
   return false;
 }
 
-/* Rainfall (river bonus included) makes deserts (no rain) and dries /
- * moistens the tails beyond one standard deviation of the land mean. */
-static void moisture(AltGen* g) {
+/* Mean and standard deviation of rain over non-arctic land; false when the
+ * map has no such land. */
+static bool land_rain_stats(const AltGen* g, double* mean, double* sd) {
   double sum = 0.0;
   double sum2 = 0.0;
   int count = 0;
@@ -877,11 +865,22 @@ static void moisture(AltGen* g) {
     count++;
   }
   if (count == 0) {
+    return false;
+  }
+  *mean = sum / count;
+  const double var = sum2 / count - *mean * *mean;
+  *sd = var > 0.0 ? sqrt(var) : 0.0;
+  return true;
+}
+
+/* Rainfall makes deserts (no rain) and dries / moistens the tails beyond one
+ * standard deviation of the land mean. */
+static void moisture(AltGen* g) {
+  double mean;
+  double sd;
+  if (!land_rain_stats(g, &mean, &sd)) {
     return;
   }
-  const double mean = sum / count;
-  const double var = sum2 / count - mean * mean;
-  const double sd = var > 0.0 ? sqrt(var) : 0.0;
   for (int i = 0; i < N; ++i) {
     const uint8_t feat = (uint8_t)(g->terrain[i] & 0xe0);
     uint8_t typ = (uint8_t)(g->terrain[i] & 0x1f);
@@ -910,6 +909,16 @@ static void moisture(AltGen* g) {
   }
 }
 
+/* A river may rise on tile (j) draining to (p) when j is wet (rain at least
+ * RIVER_SOURCE_SD standard deviations above the land mean), or has some rain
+ * and the land below it is wetter (downhill, rain rising). */
+static bool river_source(const AltGen* g, int j, int p, double source_rain) {
+  if (g->rain[j] >= source_rain) {
+    return true;
+  }
+  return g->rain[j] > 0 && p >= 0 && (is_water_type(g->terrain[p]) || g->rain[p] > g->rain[j]);
+}
+
 /*
  * Drainage: a priority flood from every water tile (lowest first) gives each
  * land tile a downstream neighbour along a 4-connected path that never
@@ -919,12 +928,12 @@ static void moisture(AltGen* g) {
  * gather tributaries instead of draining in parallel strips to the nearest
  * coast. Rain accumulates down that tree; RIVER_MINOR_FLOW makes a minor
  * river, RIVER_MAJOR_FLOW a major one, so wet basins grow more and bigger
- * rivers. A river reaching the sea shorter than RIVER_MIN_LEN is dropped,
+ * rivers. A river rises only where river_source allows and runs on from
+ * there, across dry land too. A river reaching the sea shorter than RIVER_MIN_LEN is dropped,
  * and so is a branch that would run alongside another.
  * River tiles lose hill / mountain (the valley; DOS never stores a river on a
  * hill either), arctic never carries one, and the water tile a river enters
- * gets the river bit (estuary). A river tile gains 1 rain (major 2) before
- * moisture() turns rain into terrain.
+ * gets the river bit (estuary).
  */
 static void rivers(AltGen* g) {
   int* parent = g->scratch_a;
@@ -943,6 +952,10 @@ static void rivers(AltGen* g) {
   int* mouth_len = filled + 3 * N;
   int* acc = filled + 4 * N;
   memcpy(acc, g->rain, sizeof(int) * N);
+  double rain_mean = 0.0;
+  double rain_sd = 0.0;
+  land_rain_stats(g, &rain_mean, &rain_sd);
+  const double source_rain = rain_mean + RIVER_SOURCE_SD * rain_sd;
 
   enum { LW = W / ROUTE_CELL + 2, LH = H / ROUTE_CELL + 2 };
   int lattice[LH][LW];
@@ -1005,10 +1018,13 @@ static void rivers(AltGen* g) {
       acc[p] += acc[j];
     }
   }
-  /* Longest river run upstream of each river tile, then each tile's mouth. */
+  /* Longest river run upstream of each river tile, then each tile's mouth.
+   * len[j] > 0 on arrival means a river already runs into j; otherwise j
+   * must pass river_source. */
   for (int k = no - 1; k >= 0; --k) {
     const int j = order[k];
-    if (acc[j] < RIVER_MINOR_FLOW || (g->terrain[j] & 0x1f) == T_ARCTIC) {
+    if (acc[j] < RIVER_MINOR_FLOW || (g->terrain[j] & 0x1f) == T_ARCTIC ||
+        (len[j] == 0 && !river_source(g, j, parent[j], source_rain))) {
       continue;
     }
     if (len[j] < 1) {
@@ -1027,31 +1043,56 @@ static void rivers(AltGen* g) {
 
   /* Mouth first, a tile keeps its river only when its downstream tile did
    * and no other river already runs 4-adjacent to it: two channels side by
-   * side draw as one blob, so the later branch (and its upstream) goes. */
+   * side draw as one blob, so the later branch (and its upstream) goes.
+   * route[] (done with) holds the marks. */
+  int* mark = route;
+  memset(mark, 0, sizeof(int) * N);
   for (int k = 0; k < no; ++k) {
     const int j = order[k];
     const int p = parent[j];
-    if (len[j] == 0 || mouth_len[j] < RIVER_MIN_LEN ||
-        (p >= 0 && !is_water_type(g->terrain[p]) && !(g->terrain[p] & F_RIVER))) {
+    const bool p_land = p >= 0 && !is_water_type(g->terrain[p]);
+    if (len[j] == 0 || mouth_len[j] < RIVER_MIN_LEN || (p_land && !mark[p])) {
       continue;
     }
     bool crowded = false;
     for (int d = 0; d < 4; ++d) {
-      const int nx = j % W + k_dx4[d];
-      const int ny = j / W + k_dy4[d];
-      const int q = ny * W + nx;
-      if (q != p && !is_water_type(g->terrain[q]) && (g->terrain[q] & F_RIVER)) {
+      const int q = (j / W + k_dy4[d]) * W + j % W + k_dx4[d];
+      if (q != p && !is_water_type(g->terrain[q]) && mark[q]) {
         crowded = true;
       }
     }
-    if (crowded) {
+    if (!crowded) {
+      mark[j] = 1;
+    }
+  }
+  /* A dropped branch can leave a river starting on a dry tile: source first,
+   * trim each such head back until it reaches a wet tile or a junction.
+   * filled[] (done with) counts the kept rivers feeding each tile. */
+  int* fed = filled;
+  memset(fed, 0, sizeof(int) * N);
+  for (int k = no - 1; k >= 0; --k) {
+    const int j = order[k];
+    if (!mark[j]) {
+      continue;
+    }
+    if (fed[j] == 0 && !river_source(g, j, parent[j], source_rain)) {
+      mark[j] = 0;
+      continue;
+    }
+    if (parent[j] >= 0) {
+      fed[parent[j]]++;
+    }
+  }
+  for (int k = 0; k < no; ++k) {
+    const int j = order[k];
+    const int p = parent[j];
+    if (!mark[j]) {
       continue;
     }
     const uint8_t typ = (uint8_t)(g->terrain[j] & 0x1f);
     const bool major = acc[j] >= RIVER_MAJOR_FLOW;
     const uint8_t bits = major ? (uint8_t)(F_RIVER | F_MOUNTAIN) : (uint8_t)F_RIVER;
     g->terrain[j] = (uint8_t)(typ | bits);
-    g->rain[j] += major ? 2 : 1; /* the river waters its tile */
     if (p >= 0 && is_water_type(g->terrain[p]) && in_active(p % W, p / W)) {
       g->terrain[p] = (uint8_t)(g->terrain[p] | bits);
     }
@@ -1062,21 +1103,28 @@ static void rivers(AltGen* g) {
 }
 
 /* Tiles (8-neighbour rings) from desert tile (i) to the nearest tile that is
- * neither desert nor scrub forest, capped at 4. */
+ * neither desert nor scrub forest, capped at 4; a ring 1 holding only water
+ * counts as 2. */
 static int desert_depth(const AltGen* g, int i) {
   const int x = i % W;
   const int y = i / W;
   for (int r = 1; r < 4; ++r) {
+    bool water = false;
     for (int dy = -r; dy <= r; ++dy) {
       for (int dx = -r; dx <= r; ++dx) {
         if ((abs(dx) != r && abs(dy) != r) || !map_dims_in_bounds(x + dx, y + dy, W, H)) {
           continue;
         }
         const int typ = g->terrain[(y + dy) * W + x + dx] & 0x1f;
-        if (typ != T_DESERT && typ != T_DESERT + T_FOREST_BIT) { /* scrub is desert too */
+        if (is_water_type((uint8_t)typ)) {
+          water = true;
+        } else if (typ != T_DESERT && typ != T_DESERT + T_FOREST_BIT) { /* scrub is desert too */
           return r;
         }
       }
+    }
+    if (water) {
+      return r == 1 ? 2 : r; /* a shore scrubs like the second ring */
     }
   }
   return 4;
