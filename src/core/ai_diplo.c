@@ -1605,8 +1605,9 @@ static void ai_talk_peace_offer(ColonizeTurnContext* ctx) {
     k->stage = AI_TALK_ST_PEACEMENU;
     return;
   }
-  if (k->usa) {
-    /* raw 97991-97994: the USA leg sets local_a = 1 without the dialog. */
+  if (k->usa && !ai_talk_franklin(ctx, k->self)) {
+    /* raw 97991-97994: the USA leg sets local_a = 1 without the dialog.
+     * Not when Franklin forced the offer: the human is asked (dos_bugs_ai.md DB-116). */
     ai_talk_sign_worthy(ctx);
     return;
   }

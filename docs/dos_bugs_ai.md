@@ -383,3 +383,16 @@ cap and keeps the hard ceiling (`europe_market_phase4`, `src/core/europe_harbor.
 Mod off, the Crown, and DOS-AI nations keep the literal cap, so goldens hold. Test:
 `unit_europe` `case_europe_improved_ai_no_rise_cap`.
 **Status:** done (user 2026-11-19, port_bugs.md #1902).
+
+### DB-116 — A free nation signs Franklin's peace without asking the human
+**DOS:** `FUN_5bfb_153e` raw 97991-97994: when the audience is not war-worthy and
+there is no PEACE, a target that won its own independence (nation_flags 0x04,
+`local_9c`) sets `local_a = 1` and signs the treaty without showing @WORTHY. With
+Franklin (FF 0x13 zeroes `local_a8`, raw 97524) every audience lands there, so at
+war with a free nation the human is never offered peace to accept or refuse; the
+treaty is just signed and the "welcomes peace" menu follows.
+
+**Port:** `ai_talk_peace_offer` (`src/core/ai_diplo.c`) shows @WORTHY (Yes/No) to a
+human who owns Franklin; without Franklin the USA leg still signs silently as DOS
+does. Test: `unit_ai_diplo` `case_153e_usa_franklin_asks_worthy`.
+**Status:** done (user 2026-12-02).

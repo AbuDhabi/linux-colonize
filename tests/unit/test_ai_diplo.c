@@ -2964,6 +2964,39 @@ static int case_153e_usa_signs_without_worthy(void) {
   return 0;
 }
 
+/* dos_bugs_ai.md DB-116: with Franklin the human still gets @WORTHY from a USA
+ * target, and "No" keeps the war. */
+static int usa_pick_no(const char* body) {
+  if (test_body_is_section(body, "WORTHY")) {
+    s_usa_saw_worthy = 1;
+  }
+  return 2;
+}
+
+static int case_153e_usa_franklin_asks_worthy(void) {
+  ai_diplo_talk_reset();
+  static TreatyFx f;
+  if (treaty_fx_init(&f) != 0) {
+    return 1;
+  }
+  ColonizeCol1Save* e = &f.col1;
+  e->nation[1].nation_flags |= 0x04;
+  e->nation[0].founding_fathers[FF_BENJAMIN_FRANKLIN / 8] |=
+    (uint8_t)(1u << (FF_BENJAMIN_FRANKLIN % 8));
+  s_usa_saw_worthy = 0;
+  const int opened = ai_diplo_153e_encounter(&f.ctx, 0, 1, f.unit_id, -1);
+  treaty_fx_drain(&f, usa_pick_no);
+  const bool peace = (e->nation[0].euro_relation[1] & AI_DIPLO_PEACE) ||
+                     (e->nation[1].euro_relation[0] & AI_DIPLO_PEACE);
+  ai_diplo_talk_reset();
+  fx_map_free(&f.map);
+  if (!opened || !s_usa_saw_worthy || peace) {
+    fprintf(stderr, "  opened %d worthy %d peace %d\n", opened, s_usa_saw_worthy, peace);
+    return fail("153e USA + Franklin: @WORTHY is asked and No signs nothing (DB-116)");
+  }
+  return 0;
+}
+
 static int s_chord_id;
 static int s_chord_count;
 static void chord_record(int id) {
@@ -3092,6 +3125,7 @@ static const TestCase k_cases[] = {
     {"case_153e_treasury_clamp_strict", case_153e_treasury_clamp_strict},
     {"case_153e_withdraw_refusal_tone", case_153e_withdraw_refusal_tone},
     {"case_153e_usa_signs_without_worthy", case_153e_usa_signs_without_worthy},
+    {"case_153e_usa_franklin_asks_worthy", case_153e_usa_franklin_asks_worthy},
     {"case_ai_pair_news_reaches_human", case_ai_pair_news_reaches_human},
     {"case_465b_sneak_names_attacker", case_465b_sneak_names_attacker},
     {"case_153e_open_plays_nation_chord", case_153e_open_plays_nation_chord},
