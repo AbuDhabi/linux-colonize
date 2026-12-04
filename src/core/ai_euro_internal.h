@@ -834,6 +834,11 @@ int ai_euro_improved_recruit_instead(
   ColonizeTurnContext* ctx, int nation_id, int profession, long expert_price, long keep
 );
 
+/* MOD_AI_IMPROVEMENTS #1985 (ai_euro_europe.c): with Brewster an improved
+ * nation's cross-paid immigrant is the pool slot of most use to it, as the
+ * human picks; the slot is moved to recruit[1], the one DOS's 4884 takes. */
+void ai_euro_improved_brewster_pick(const ColonizeTurnContext* ctx, int nation_id);
+
 /* MOD_AI_IMPROVEMENTS 4.8: the governor focus (ColonyGovernor) an AI
  * colony is seated with this tick. */
 int ai_euro_colony_focus(const ColonizeTurnContext* ctx, const ColonizeColony* col);

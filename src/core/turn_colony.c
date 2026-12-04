@@ -559,6 +559,7 @@ void turn_run_ai_nation_eot(ColonizeTurnContext* ctx, ColonizeTurnResult* out, i
    * 12 -> 14 (no arrival) -> 15 with the colony cross. */
   {
     const ColonizeWorld w = world_from_turn_ctx(ctx);
+    ai_euro_improved_brewster_pick(ctx, n); /* #1985, mod only */
     (void)europe_nation_immigration_tick_w(&w, n);
     /* 5e52 tail (raw 68614): the King's tax roll, peacetime only. */
     if (!ai_king_independence_declared(ctx->col1)) {

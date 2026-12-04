@@ -2173,6 +2173,28 @@ static int ai_euro_improved_recruit_slot(ColonizeTurnContext* ctx, int nation_id
   return 1;
 }
 
+void ai_euro_improved_brewster_pick(const ColonizeTurnContext* ctx, int nation_id) {
+  if (!ctx || !ctx->col1_ok || !ctx->col1 || nation_id < 0 || nation_id > 3 ||
+      !ai_euro_improved(ctx, nation_id) ||
+      !founding_fathers_nation_has(ctx->col1, nation_id, FF_WILLIAM_BREWSTER)) {
+    return;
+  }
+  ColonizeCol1Nation* nat = &ctx->col1->nation[nation_id];
+  int need[COLONIZE_PROF_TEACHER + 1];
+  int have[COLONIZE_PROF_TEACHER + 1];
+  (void)ai_euro_improved_job_need(ctx, nation_id, need, have);
+  int slot = 1;
+  for (int j = 0; j < 3; ++j) {
+    if (ai_euro_improved_recruit_use(nat->recruit[j], need, have) >
+        ai_euro_improved_recruit_use(nat->recruit[slot], need, have)) {
+      slot = j;
+    }
+  }
+  const uint8_t pick = nat->recruit[slot];
+  nat->recruit[slot] = nat->recruit[1];
+  nat->recruit[1] = pick;
+}
+
 int ai_euro_improved_recruit_instead(
   ColonizeTurnContext* ctx, int nation_id, int profession, long expert_price, long keep
 ) {

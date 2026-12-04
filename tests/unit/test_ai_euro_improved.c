@@ -650,6 +650,36 @@ static int case_sale_tax(void) {
 /* #1982: an improved nation weighs a tea party (tax kept off its sales vs
  * the goods dumped and the boycott, capped at its back taxes), honours the
  * boycott, and pays the back taxes once the blocked trade outweighs them. */
+/* #1985: with Brewster an improved nation moves its most useful pool slot to
+ * recruit[1], the slot the cross-paid immigrant comes from; DOS keeps the pool. */
+static int case_brewster_pick(void) {
+  static ColonizeCol1Save col1;
+  memset(&col1, 0, sizeof(col1));
+  col1.player[1].control = 1;
+  ColonizeTurnContext ctx;
+  memset(&ctx, 0, sizeof(ctx));
+  ctx.col1 = &col1;
+  ctx.col1_ok = true;
+  ctx.human_nation = 0;
+  const uint8_t pool[3] = {COLONIZE_PROF_FREE_COLONIST, COLONIZE_PROF_FREE_COLONIST, COLONIZE_PROF_FARMER};
+  memcpy(col1.nation[1].recruit, pool, 3);
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  ai_euro_improved_brewster_pick(&ctx, 1);
+  int rc = col1.nation[1].recruit[1] != COLONIZE_PROF_FREE_COLONIST;
+  col1.nation[1].founding_fathers[FF_WILLIAM_BREWSTER / 8] |= (uint8_t)(1u << (FF_WILLIAM_BREWSTER % 8));
+  mods_campaign_set(0);
+  ai_euro_improved_brewster_pick(&ctx, 1);
+  rc |= col1.nation[1].recruit[1] != COLONIZE_PROF_FREE_COLONIST;
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  ai_euro_improved_brewster_pick(&ctx, 1);
+  rc |= col1.nation[1].recruit[1] != COLONIZE_PROF_FARMER || col1.nation[1].recruit[2] != COLONIZE_PROF_FREE_COLONIST;
+  mods_campaign_set(0);
+  if (rc) {
+    fprintf(stderr, "brewster: only an improved Brewster nation moves the expert to slot 1\n");
+  }
+  return rc;
+}
+
 static int case_boycott(void) {
   static ColonizeCol1Save col1;
   memset(&col1, 0, sizeof(col1));
@@ -1205,6 +1235,7 @@ static const TestCase k_cases[] = {
   {"father_pick", case_father_pick},
   {"sale_tax", case_sale_tax},
   {"boycott", case_boycott},
+    {"brewster_pick", case_brewster_pick},
   {"commons_mirror", case_commons_mirror},
   {"wide_islet_sites", case_wide_islet_sites},
   {"poor_site", case_poor_site},
