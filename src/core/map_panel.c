@@ -2206,7 +2206,22 @@ COLONIZE_INTERNAL void map_panel_render_stack(MapPanelRenderCtx* c) {
       const bool visible = units_shown_to(top, fog_nation);
       if (visible && c->text_y + MAP_PANEL_ROW_H <= y_limit) {
         const int sprite = units_map_sprite(units, top->id);
-        if (icons && sprite >= 0) {
+        /* FUN_49dd_0424 draws the icon through FUN_281f_02bc = FUN_112b_01ba,
+         * the map's unit draw: a foreign hull shows its holds digit and a
+         * Privateer its black flag + white 'X' (units_render_viewer_badge). */
+        bool privateer_mask = false;
+        const int badge = unit_chrome_unit_badge_index(
+          top, units_render_viewer_badge(units, top, fog_nation, &privateer_mask)
+        );
+        if (icons && sprite >= 0 && privateer_mask) {
+          const int white =
+            active_palette ? assets_palette_nearest_rgb(active_palette, 255, 255, 255) : 15;
+          unit_chrome_blit(
+            framebuffer, font, icons, sprite, text_x, c->text_y, UNIT_CHROME_SPRITE_ORDERS, 0,
+            units_display_type_index(units, top->id), top->nation_id, badge, stack_n > 1,
+            (top->col1_flags15 & 0x80u) != 0, 0, white
+          );
+        } else if (icons && sprite >= 0) {
           unit_chrome_blit_unit_for_palette_fit(
             framebuffer,
             font,
@@ -2216,7 +2231,7 @@ COLONIZE_INTERNAL void map_panel_render_stack(MapPanelRenderCtx* c) {
             c->text_y,
             units_display_type_index(units, top->id),
             top->nation_id,
-            unit_chrome_unit_badge_index(top, top->orders),
+            badge,
             stack_n > 1,
             (top->col1_flags15 & 0x80u) != 0,
             active_palette,
