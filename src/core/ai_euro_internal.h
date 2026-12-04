@@ -722,6 +722,8 @@ long ai_euro_improved_boycott_loss(const ColonizeTurnContext* ctx, int nation, i
 bool ai_euro_improved_tea_party_worth(const ColonizeTurnContext* ctx, int nation, int delta, int cargo, int tons);
 void ai_euro_improved_lift_boycotts(ColonizeTurnContext* ctx, int nation);
 long ai_euro_improved_boycott_burden(const ColonizeTurnContext* ctx, int nation);
+int ai_euro_improved_treasure_port(const ColonizeTurnContext* ctx, int nation, int x, int y, int cid);
+int ai_euro_improved_treasure_crown_pct(const ColonizeTurnContext* ctx, int nation);
 int ai_euro_improved_sale_net(ColonizeTurnContext* ctx, int nation, int gross);
 
 /* MOD_AI_IMPROVEMENTS 4.2 Pioneer jobs (ai_euro_improved.c): per-nation

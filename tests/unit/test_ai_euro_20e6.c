@@ -2842,6 +2842,63 @@ static int unit_treasure_outside_colony_not_cashed(void) {
   return 0;
 }
 
+/* #1984: an improved nation's Treasure walks past an inland colony to its
+ * nearest coastal one and pays the King's galleon cut there (with Cortes only
+ * the tax rate); mod off it cashes in full wherever it stands. */
+static int improved_treasure_gold(bool improved, bool cortes, int x, int y, int* goto_x) {
+  const int nation = 1;
+  Fixture f;
+  if (fixture_init(&f, nation) != 0) {
+    return -1;
+  }
+  const int ti = treasure_add_type(&f);
+  treasure_add_colony(&f, 0, nation, 4, 4);
+  treasure_add_colony(&f, 1, nation, 8, 8);
+  f.colonies.colonies[1].colony_flags |= COLONIZE_COLONY_FLAG_COASTAL;
+  f.col1.player[nation].control = 1;
+  f.col1.nation[nation].tax_rate = 10;
+  if (cortes) {
+    f.col1.nation[nation].founding_fathers[FF_HERNAN_CORTES / 8] |= (uint8_t)(1u << (FF_HERNAN_CORTES % 8));
+  }
+  mods_campaign_set(improved ? 1u << MOD_AI_IMPROVEMENTS : 0);
+  const int tid = units_spawn(&f.units, ti, x, y);
+  ColonizeUnit* t = units_get(&f.units, tid);
+  t->nation_id = nation;
+  t->profession = 10; /* 1000 gold */
+  const uint32_t before = f.col1.nation[nation].gold;
+  *goto_x = -1;
+  if (!ai_euro_20e6_treasure_cash_in(&f.ctx, t, nation) && ai_euro_20e6_47b9_dead_end(&f.ctx, t, nation) == 1) {
+    *goto_x = t->goto_x;
+  }
+  const int got = (int)(f.col1.nation[nation].gold - before);
+  mods_campaign_set(0);
+  fixture_free(&f);
+  return got;
+}
+
+static int unit_improved_treasure_king_galleon(void) {
+  int gx = 0;
+  if (improved_treasure_gold(false, false, 4, 4, &gx) != 1000) {
+    return fail("mod off: full value in any colony");
+  }
+  if (improved_treasure_gold(true, false, 4, 4, &gx) != 0 || gx != 8) {
+    return fail("improved: inland colony sends the train to the coastal one");
+  }
+  Fixture f;
+  if (fixture_init(&f, 1) != 0) {
+    return 1;
+  }
+  const int share = (4 - (int)f.col1.head.difficulty + 10) * 5; /* mirrored level beats 2 * 10% tax */
+  fixture_free(&f);
+  if (improved_treasure_gold(true, false, 8, 8, &gx) != 1000 - 10 * share) {
+    return fail("improved: coastal colony pays the King's galleon cut");
+  }
+  if (improved_treasure_gold(true, true, 8, 8, &gx) != 900) {
+    return fail("improved + Cortes: only the tax rate");
+  }
+  return 0;
+}
+
 /* port_bugs.md #1651: arm 2 always rewrites plan '5', orders 0x0b and the goal
  * through 27f5 -> 20c6 (raw 90016-90017), even for a Treasure already
  * following a goto to that colony. */
@@ -5866,6 +5923,7 @@ static const TestCase k_cases[] = {
     {"unit_treasure_outside_colony_not_cashed", unit_treasure_outside_colony_not_cashed},
     {"unit_treasure_dead_end_always_rewrites", unit_treasure_dead_end_always_rewrites},
     {"unit_treasure_dead_end_reused_slot", unit_treasure_dead_end_reused_slot},
+    {"unit_improved_treasure_king_galleon", unit_improved_treasure_king_galleon},
     {"unit_wander_step_is_adjacent", unit_wander_step_is_adjacent},
     {"unit_patrol_returns_to_colony", unit_patrol_returns_to_colony},
     {"unit_surplus_recall_ignores_colony_owner", unit_surplus_recall_ignores_colony_owner},

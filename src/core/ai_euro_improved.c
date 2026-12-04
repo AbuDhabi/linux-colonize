@@ -11,6 +11,8 @@
  *   - Forest reserve (4.2, Q1): a colony never clears below the workable
  *     forests it needs for lumberjacks, nor a forest with a resource.
  *   - Sale tax (#1900): Europe hold sales pay the Crown's cut like the player's.
+ *   - Treasure (#1984): a Treasure Train is cashed by the King's galleon at a
+ *     coastal colony and pays the player's cut (Cortes: the tax rate).
  *
  * Mod off: nothing here is reached and the AI is DOS.
  */
@@ -870,6 +872,43 @@ void ai_euro_improved_lift_boycotts(ColonizeTurnContext* ctx, int nation) {
       }
     }
   }
+}
+
+/* ===== Treasure (#1984) ===== */
+
+/* Nearest own coastal colony on continent cid (its id), or -1. */
+int ai_euro_improved_treasure_port(const ColonizeTurnContext* ctx, int nation, int x, int y, int cid) {
+  int best = -1;
+  int best_d = INT_MAX;
+  for (int i = 0; ctx && ctx->colonies && ctx->map && i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* c = &ctx->colonies->colonies[i];
+    if (!c->active || c->nation_id != nation || (c->colony_flags & COLONIZE_COLONY_FLAG_COASTAL) == 0 ||
+        map_continent_id_at(ctx->map, c->x, c->y) != cid) {
+      continue;
+    }
+    const int d = map_dos_dist(c->x - x, c->y - y);
+    if (d < best_d) {
+      best_d = d;
+      best = c->id;
+    }
+  }
+  return best;
+}
+
+/* The King's galleon cut the human would pay (FUN_5fef_1908, as
+ * units_king_galleon_share_pct), with the difficulty mirrored (4 - level);
+ * none after the declaration, when the human cashes at full value too. The
+ * AI always takes the galleon, even when it owns one. */
+int ai_euro_improved_treasure_crown_pct(const ColonizeTurnContext* ctx, int nation) {
+  if (!ctx || !ctx->col1 || nation < 0 || nation > 3 || ctx->col1->head.game_options.woi != 0) {
+    return 0;
+  }
+  int pct = europe_tax_byte(ctx->col1->nation[nation].tax_rate);
+  if (!founding_fathers_nation_has(ctx->col1, nation, FF_HERNAN_CORTES)) {
+    const int by_diff = (4 - (int)ctx->col1->head.difficulty + 10) * 5;
+    pct = by_diff > pct * 2 ? by_diff : pct * 2;
+  }
+  return pct > 90 ? 90 : pct < 0 ? 0 : pct;
 }
 
 /* ===== Sale tax ===== */

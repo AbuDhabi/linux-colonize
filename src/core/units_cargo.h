@@ -148,12 +148,15 @@ int units_treasure_value_gold(const ColonizeUnit* treasure);
  * galleon term), fires GAME.TXT @LOOTFOREIGN (DOS popup id 0x1786) while
  * DS:0x5382 bit0 (WoI) is clear, and is then destroyed (LAB_0047b9).
  * Returns the gold credited; the unit is despawned either way, as in DOS.
+ * crown_pct is 0 in DOS; an improved nation passes the King's galleon cut
+ * (units_king_galleon_share_pct, #1984), which is withheld as for a human.
  */
 int units_ai_treasure_cash_in_colony(
   ColonizeUnitPool* pool,
   ColonizeCol1Save* col1,
   int nation_id,
   int treasure_id,
+  int crown_pct,
   AiPopupState* popups,
   const ColonizeMsgCatalog* game_txt
 );

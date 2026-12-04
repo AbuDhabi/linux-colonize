@@ -3444,11 +3444,23 @@ int ai_euro_20e6_treasure_cash_in(
   if (!(s.home_colony >= 0 && s.home_dist == 0)) {
     return 0;
   }
+  int crown_pct = 0;
+  if (ai_euro_improved(ctx, nation_id)) {
+    /* #1984: the King's galleon loads at a coastal colony; an inland one
+     * sends the train on to the nearest port (dead-end arm 2) unless its
+     * landmass has none. */
+    const ColonizeColony* home = colonies_get(ctx->colonies, s.home_colony);
+    if (home && (home->colony_flags & COLONIZE_COLONY_FLAG_COASTAL) == 0 &&
+        ai_euro_improved_treasure_port(ctx, nation_id, u->x, u->y, s.cid) >= 0) {
+      return 0;
+    }
+    crown_pct = ai_euro_improved_treasure_crown_pct(ctx, nation_id);
+  }
   const int uid = u->id; /* the call despawns u — snapshot before it runs */
   const int ux = u->x;
   const int uy = u->y;
   const int gold = units_ai_treasure_cash_in_colony(
-    ctx->units, ctx->col1, nation_id, uid, ctx->ai_popups, ctx->messages
+    ctx->units, ctx->col1, nation_id, uid, crown_pct, ctx->ai_popups, ctx->messages
   );
   if (getenv("AI_20E6_TREASURE_TRACE")) {
     fprintf(
@@ -3695,7 +3707,16 @@ int ai_euro_20e6_47b9_dead_end(ColonizeTurnContext* ctx, ColonizeUnit* u, int na
     return 0;
   }
 
-  /* Treasure Train. */
+  /* Treasure Train. #1984: an improved nation's train heads for its nearest
+   * coastal colony, where the King's galleon takes it. */
+  const int port = ai_euro_improved(ctx, nation_id)
+                     ? ai_euro_improved_treasure_port(ctx, nation_id, u->x, u->y, s.cid) : -1;
+  if (port >= 0) {
+    const ColonizeColony* pc = colonies_get(ctx->colonies, port);
+    u->col1_ai_plan = 0x35;
+    ai_euro_set_goto(u, AI_EURO_ACT_GOAL, pc->x, pc->y);
+    return 1;
+  }
   if (in_own_colony) {
     return 0; /* cash-in arm — ai_euro_20e6_treasure_cash_in already had it */
   }

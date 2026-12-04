@@ -1221,6 +1221,7 @@ int units_ai_treasure_cash_in_colony(
   ColonizeCol1Save* col1,
   int nation_id,
   int treasure_id,
+  int crown_pct,
   AiPopupState* popups,
   const ColonizeMsgCatalog* game_txt
 ) {
@@ -1267,7 +1268,14 @@ int units_ai_treasure_cash_in_colony(
     return 0;
   }
   const int value = units_treasure_value_gold(treasure);
-  if (value > 0) {
+  if (value > 0 && crown_pct != 0) {
+    /* MOD_AI_IMPROVEMENTS #1984 (not DOS): the King's galleon cut, booked as
+     * units_king_galleon_credit books the human's. */
+    const int share = (value * crown_pct) / 100;
+    const int net = value - share > 0 ? value - share : 0;
+    europe_nation_gold_add(NULL, col1, nation_id, (long)net);
+    europe_credit_sale_tax(col1, nation_id, share + net, net);
+  } else if (value > 0) {
     /* DOS nation+0x2a/+0x2c, 32-bit — one store per nation (audit G3). */
     europe_nation_gold_add(NULL, col1, nation_id, (long)value);
   }

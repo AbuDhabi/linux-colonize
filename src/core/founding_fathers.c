@@ -263,7 +263,9 @@ bool founding_fathers_cortes_free_king_galleon(const ColonizeCol1Save* col1, int
    * units_cortes_cash_coastal_treasures) had no DOS counterpart and shorted
    * AI treasuries by the tax rate on coastal colonies for nothing — AI
    * treasure cash-in is the unconditional, untaxed FUN_521d_20e6 in-colony
-   * band (units_ai_treasure_cash_in_colony).
+   * band (units_ai_treasure_cash_in_colony). MOD_AI_IMPROVEMENTS #1984 (not
+   * DOS): an improved nation pays the human's galleon cut (difficulty
+   * mirrored) at a coastal colony.
    */
   return founding_fathers_nation_has(col1, nation, FF_HERNAN_CORTES);
 }
