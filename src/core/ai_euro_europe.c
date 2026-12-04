@@ -971,6 +971,12 @@ static int ai_euro_5d04_cb_price(int cargo) {
   if (!ctx || !ctx->col1 || cargo < 0 || cargo >= (int)COLONIZE_COL1_CARGO_TYPES) {
     return 1;
   }
+  /* #1982: a boycotted good has no Europe market for an improved nation;
+   * every 5d04 purchase of it is priced past any treasury (100 x 0x7fff
+   * still fits a long) and so fails its gold gate. */
+  if (ai_euro_improved_boycotted(ctx, ai_euro_s_5d04_nation, cargo)) {
+    return 0x7fff;
+  }
   return europe_nation_buy_price(ctx->europe, ctx->col1, ai_euro_s_5d04_nation, cargo);
 }
 static void ai_euro_5d04_cb_sync_gold(void) {
@@ -1086,6 +1092,9 @@ static int ai_euro_5d04_cb_sell_hold0(int idx) {
   /* No boycott test: FUN_38fd_1f0c (raw 60320-60339) removes hold 0 (0aec)
    * and sells it unconditionally; nation+0x20 is never read on this path. */
   const int cargo = u->hold_goods_type[0];
+  if (ai_euro_improved_boycotted(ctx, ai_euro_s_5d04_nation, cargo)) {
+    return 0; /* #1982: stays aboard (see the 20e6 sell tail) */
+  }
   /* 0dc6 sells via 8cdc: hold 0 out, the rest shift down, so the caller's
    * `while (+0x3150)` loop reaches every hold (DOSBox 1508: both holds). */
   const int amount = units_remove_goods_slot((ColonizeUnit*)u, 0);
@@ -1210,8 +1219,8 @@ static void ai_euro_5d04_cb_unit_exhaust(int idx) {
 static void ai_euro_5d04_cb_apply_bump(int idx, int cargo, int qty) {
   ColonizeTurnContext* ctx = ai_euro_s_5d04_ctx;
   const ColonizeUnit* u = ai_euro_5d04_cb_unit(idx);
-  if (!ctx || !u) {
-    return;
+  if (!ctx || !u || ai_euro_improved_boycotted(ctx, ai_euro_s_5d04_nation, cargo)) {
+    return; /* #1982: no gold gate here, so the boycott is tested directly */
   }
   if (qty > 100) {
     qty = 100;
@@ -2494,5 +2503,6 @@ void ai_euro_nation_planning(ColonizeTurnContext* ctx, int nation_id) {
    * The orchestrator's return value still carries the raw 92541/92547 early
    * `return;` (ship-buy abort), which now simply ends the pass.
    */
+  ai_euro_improved_lift_boycotts(ctx, nation_id); /* #1982 */
   (void)ai_euro_5d04_nation_planning_structural(ctx, nation_id);
 }

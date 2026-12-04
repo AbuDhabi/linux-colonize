@@ -713,6 +713,15 @@ bool ai_euro_improved(const ColonizeTurnContext* ctx, int nation_id);
 /* MOD_AI_IMPROVEMENTS #1900 (ai_euro_improved.c): what an AI hold sale of
  * `gross` pays into the treasury. DOS pays the AI the untaxed gross; an
  * improved nation pays its tax rate, booked to royal_money like the player's. */
+/* #1982: improved nations' boycotts (ai_euro_improved.c "Boycotts"). */
+#define AI_EURO_TAX_HORIZON 100 /* turns a tax raise is weighed over */
+#define AI_EURO_BOYCOTT_LIFT_TURNS 20 /* turns of blocked trade that justify back taxes */
+bool ai_euro_improved_boycotted(const ColonizeTurnContext* ctx, int nation, int cargo);
+long ai_euro_improved_boycott_lift_cost(const ColonizeTurnContext* ctx, int nation, int cargo);
+long ai_euro_improved_boycott_loss(const ColonizeTurnContext* ctx, int nation, int cargo, int turns);
+bool ai_euro_improved_tea_party_worth(const ColonizeTurnContext* ctx, int nation, int delta, int cargo, int tons);
+void ai_euro_improved_lift_boycotts(ColonizeTurnContext* ctx, int nation);
+long ai_euro_improved_boycott_burden(const ColonizeTurnContext* ctx, int nation);
 int ai_euro_improved_sale_net(ColonizeTurnContext* ctx, int nation, int gross);
 
 /* MOD_AI_IMPROVEMENTS 4.2 Pioneer jobs (ai_euro_improved.c): per-nation

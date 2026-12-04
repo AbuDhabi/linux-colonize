@@ -13,6 +13,7 @@
 
 #include "core/internal.h"
 #include "core/ai_euro.h"
+#include "core/ai_euro_internal.h" /* #1982 ai_euro_improved_tea_party_worth */
 #include "core/ai_king.h"
 #include "core/ai_king_internal.h"
 #include "core/ai_diplo.h"
@@ -495,6 +496,46 @@ bool ai_king_tax_event(ColonizeTurnContext* ctx) {
  * nation 3dc8 applies the clamped delta (raw 64170-64180) and skips only the
  * audience / tea-party dialog (`control == 0` gate, raw 64181).
  */
+/*
+ * MOD_AI_IMPROVEMENTS #1982 (not DOS): DOS skips 3dc8's tea-party dialog for
+ * an AI nation (raw 64181), so the AI takes every raise. An improved nation
+ * is offered the party a human would be: the King picks the cargo as for a
+ * human (ai_king_pick_dump_goods_cargo over the same candidate mask) and the
+ * nation holds the party when ai_euro_improved_tea_party_worth says the tax
+ * saved outweighs the goods dumped and the boycott. Same effect as the human
+ * party: no raise, the cargo boycotted, up to 100 of it dumped from the
+ * coastal colony holding most into its rebel_dividend. Returns true when it
+ * held the party.
+ */
+static bool ai_king_tax_party_ai(ColonizeTurnContext* ctx, int nation_id, int delta) {
+  ColonizeCol1Nation* nat = &ctx->col1->nation[nation_id];
+  if (ai_king_audience_preview_delta(nat, delta) <= 0 || !ctx->rng) {
+    return false;
+  }
+  int weight_buf[COLONIZE_CARGO_COUNT];
+  const int* weights = NULL;
+  const uint16_t mask = ai_king_teaparty_candidate_mask(ctx, nation_id, weight_buf, &weights);
+  const int cargo = ai_king_pick_dump_goods_cargo(nat->boycott_bitmap, mask, ctx->rng, weights);
+  ColonizeColony* best = cargo >= 0 ? ai_king_teaparty_colony(ctx, nation_id, cargo) : NULL;
+  if (!best) {
+    return false;
+  }
+  const int tons = best->stock[cargo] > 100 ? 100 : best->stock[cargo];
+  if (!ai_euro_improved_tea_party_worth(ctx, nation_id, ai_king_audience_preview_delta(nat, delta), cargo, tons)) {
+    return false;
+  }
+  best->stock[cargo] -= tons;
+  for (uint16_t ci = 0; ctx->col1->colony && ci < ctx->col1->head.colony_count; ++ci) {
+    ColonizeCol1Colony* cc = &ctx->col1->colony[ci];
+    if ((int)cc->x == best->x && (int)cc->y == best->y) {
+      cc->rebel_dividend += (uint32_t)tons;
+      break;
+    }
+  }
+  nat->boycott_bitmap = (uint16_t)(nat->boycott_bitmap | (uint16_t)(1u << cargo));
+  return true;
+}
+
 void ai_king_tax_event_ai(ColonizeTurnContext* ctx, int nation_id) {
   if (!ctx || !ctx->col1_ok || !ctx->col1 || nation_id < 0 || nation_id >= 4 ||
       ctx->col1->player[nation_id].control != 1) {
@@ -507,6 +548,9 @@ void ai_king_tax_event_ai(ColonizeTurnContext* ctx, int nation_id) {
     if (delta > 0 && ai_euro_improved_nation(ctx->col1, ctx->human_nation, nation_id)) {
       const int cut = delta - (int)ctx->col1->head.difficulty;
       delta = cut > 1 ? cut : 1;
+      if (ai_king_tax_party_ai(ctx, nation_id, delta)) {
+        return;
+      }
     }
     ai_king_tax_delta_ai(ctx, nation_id, delta);
   }

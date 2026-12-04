@@ -913,7 +913,8 @@ ColonizeColony* ai_euro_5952_tools_supply_and_connect(
     const uint8_t row = ctx->col1->nation[nation].trade.euro_price[COLONIZE_CARGO_TOOLS];
     const int price = row != 0 ? (int)row - 1
                                : europe_sell_price(ctx->europe, COLONIZE_CARGO_TOOLS);
-    const int have_market = (row != 0) || (ctx->europe != NULL);
+    const int have_market = ((row != 0) || (ctx->europe != NULL)) &&
+                            !ai_euro_improved_boycotted(ctx, nation, COLONIZE_CARGO_TOOLS); /* #1982 */
     const long cost = (long)price * 0x14;
     const long gold = ai_euro_gold_free(ctx, nation); /* #1917 */
     if (have_market && gold >= 0 && gold >= cost) {

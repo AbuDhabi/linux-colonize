@@ -1,5 +1,6 @@
 #include "core/ai_king.h"
 #include "core/ai_euro.h"
+#include "core/ai_euro_internal.h" /* ai_euro_improved_boycott_burden */
 #include "core/founding_fathers.h"
 
 #include "core/ai_diplo.h"
@@ -686,9 +687,9 @@ static int ff_pick_strongest_category(const ColonizeCol1Save* col1, int nation) 
  * first with no Fur Trapper to double, and only 4-6 ever got Stuyvesant.
  * de Witt's foreign-colony trade is human-only (FUN_5f7a_020e), but the mod
  * gives an improved nation his intel on rival armies (#1981, 40); Bolivar's
- * +20 SoL is human-only too, and the mod extends it. Fugger, Hudson,
- * de Brebeuf and Las Casas count a live boycott, Fur Trappers, own missions
- * or Converts. Cortes and Sepulveda rise for Spain, whose native-combat and
+ * +20 SoL is human-only too, and the mod extends it. Fugger counts the
+ * trade his boycott lift frees (#1983); Hudson, de Brebeuf and Las Casas
+ * count Fur Trappers, own missions or Converts. Cortes and Sepulveda rise for Spain, whose native-combat and
  * convert bonuses (units_combat.c, nation 2) they stack on, and Cortes for
  * each village the nation burned: Spain burned 48 of 56 villages in the
  * replays and no Spanish nation took Cortes. A tie keeps the earlier row, as
@@ -739,8 +740,10 @@ int founding_fathers_improved_pick(const ColonizeTurnContext* ctx, int nation, c
       continue;
     }
     int score = base[i];
-    if (i == FF_JAKOB_FUGGER && col1->nation[nation].boycott_bitmap != 0) {
-      score = 85;
+    if (i == FF_JAKOB_FUGGER) {
+      /* #1983: one point per 50 gold his boycott lift saves, up to 95. */
+      const long burden = ai_euro_improved_boycott_burden(ctx, nation) / 50;
+      score = burden < 95 ? (int)burden : 95;
     } else if (i == FF_HENRY_HUDSON) {
       score += 10 * (trappers < 6 ? trappers : 6);
     } else if (i == FF_JEAN_DE_BREBEUF) {

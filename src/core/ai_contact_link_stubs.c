@@ -73,6 +73,13 @@ bool ai_euro_improved(const ColonizeTurnContext* ctx, int nation_id) {
   return false;
 }
 
+/* Slim targets run no improved AI, so no boycott weighs on Fugger (#1983). */
+long ai_euro_improved_boycott_burden(const ColonizeTurnContext* ctx, int nation) {
+  (void)ctx;
+  (void)nation;
+  return 0;
+}
+
 /* The wagon errand latch lives in ai_euro.c; slim targets have no wagon AI. */
 unsigned char ai_euro_wagon_errand_get(int unit_id) {
   (void)unit_id;

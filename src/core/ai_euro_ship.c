@@ -503,6 +503,12 @@ static int ai_euro_20e6_delivery_sell_tail(
   for (int h = 0; h < n && h < COLONIZE_UNIT_CARGO_MAX; ++h) {
     const int qty = units_hold_amount(ctx->units, ship->id, 0);
     const int g = ship->hold_goods_type[0];
+    /* #1982: a boycotted hold stays aboard. ponytail: holds behind it stay
+     * too; the loaders keep boycotted goods off ships, so only a cargo
+     * boycotted at sea gets here. */
+    if (ai_euro_improved_boycotted(ctx, nation, g)) {
+      break;
+    }
     /* FUN_1000_8cdc: slot 0 is removed (and the rest compacted) before the
      * ledgers run. */
     (void)units_remove_goods_slot(ship, 0);
@@ -1094,6 +1100,9 @@ static int ai_euro_20e6_load_holds(
    * goods, a Frigate / Privateer only under the seed's narrowings. port_bugs.md #818. */
   if (!ai_euro_20e6_type_gate_no_manowar(ctx, ship, ai_euro_20e6_dos_type(ctx->units, ship))) {
     return 0;
+  }
+  if (ai_euro_improved(ctx, nation_id) && ctx->col1_ok && ctx->col1) {
+    skip_mask |= ctx->col1->nation[nation_id].boycott_bitmap; /* #1982: no boycotted goods aboard */
   }
   while (free_holds > 0) {
     const int g = ai_euro_20e6_load_pick(ctx, c, nation_id, 1);

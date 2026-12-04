@@ -647,6 +647,81 @@ static int case_sale_tax(void) {
   return rc;
 }
 
+/* #1982: an improved nation weighs a tea party (tax kept off its sales vs
+ * the goods dumped and the boycott, capped at its back taxes), honours the
+ * boycott, and pays the back taxes once the blocked trade outweighs them. */
+static int case_boycott(void) {
+  static ColonizeCol1Save col1;
+  memset(&col1, 0, sizeof(col1));
+  col1.player[1].control = 1;
+  col1.head.turn = 100;
+  col1.nation[1].tax_rate = 10;
+  col1.nation[1].gold = 100000;
+  col1.nation[1].trade.gold[COLONIZE_CARGO_SUGAR] = 20000;
+  col1.nation[1].trade.euro_price[COLONIZE_CARGO_SUGAR] = 4;
+  ColonizeTurnContext ctx;
+  memset(&ctx, 0, sizeof(ctx));
+  ctx.col1 = &col1;
+  ctx.col1_ok = true;
+  ctx.human_nation = 0;
+  int rc = 0;
+  col1.nation[1].boycott_bitmap = 1u << COLONIZE_CARGO_SUGAR;
+  if (ai_euro_improved_tea_party_worth(&ctx, 1, 50, COLONIZE_CARGO_TOBACCO, 10) ||
+      ai_euro_improved_boycotted(&ctx, 1, COLONIZE_CARGO_SUGAR)) {
+    fprintf(stderr, "boycott: DOS AI holds no party and ignores boycotts\n");
+    rc = 1;
+  }
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  if (rc == 0 && (!ai_euro_improved_boycotted(&ctx, 1, COLONIZE_CARGO_SUGAR) ||
+                  ai_euro_improved_boycotted(&ctx, 1, COLONIZE_CARGO_TOBACCO))) {
+    fprintf(stderr, "boycott: the improved nation honours its sugar boycott only\n");
+    rc = 1;
+  }
+  col1.nation[1].boycott_bitmap = 0;
+  /* Sales 20000 over 100 turns: a 1% raise costs 400 over the horizon, less
+   * than its sugar trade or the back taxes on it (500 x the ask). */
+  const long lift = ai_euro_improved_boycott_lift_cost(&ctx, 1, COLONIZE_CARGO_SUGAR);
+  if (rc == 0 && (lift <= 0 || ai_euro_improved_tea_party_worth(&ctx, 1, 1, COLONIZE_CARGO_SUGAR, 50) ||
+                  !ai_euro_improved_tea_party_worth(&ctx, 1, 10, COLONIZE_CARGO_SUGAR, 50))) {
+    fprintf(stderr, "boycott: sugar party refused at +1%%, held at +10%% (lift %ld)\n", lift);
+    rc = 1;
+  }
+  if (rc == 0 && !ai_euro_improved_tea_party_worth(&ctx, 1, 1, COLONIZE_CARGO_TOBACCO, 10)) {
+    fprintf(stderr, "boycott: a good never traded is worth dumping even at +1%%\n");
+    rc = 1;
+  }
+  /* #1983: Fugger's weight follows what the boycott costs, capped at the
+   * back taxes: sugar's lift cost / 50; a boycott on a good never traded
+   * costs nothing. */
+  col1.nation[1].boycott_bitmap = 1u << COLONIZE_CARGO_SUGAR;
+  if (rc == 0 && ai_euro_improved_boycott_burden(&ctx, 1) != lift) {
+    fprintf(stderr, "boycott: burden %ld, want the lift cost %ld\n", ai_euro_improved_boycott_burden(&ctx, 1), lift);
+    rc = 1;
+  }
+  col1.nation[1].boycott_bitmap = 1u << COLONIZE_CARGO_TOBACCO;
+  if (rc == 0 && ai_euro_improved_boycott_burden(&ctx, 1) != 0) {
+    fprintf(stderr, "boycott: an untraded good's boycott costs nothing\n");
+    rc = 1;
+  }
+  /* 20 turns of blocked sugar (4000) outweigh the back taxes: paid once. */
+  col1.nation[1].boycott_bitmap = 1u << COLONIZE_CARGO_SUGAR;
+  ai_euro_improved_lift_boycotts(&ctx, 1);
+  if (rc == 0 && (col1.nation[1].boycott_bitmap != 0 || col1.nation[1].gold != 100000 - lift)) {
+    fprintf(stderr, "boycott: lift want bitmap 0 gold %ld, got %u %ld\n", 100000 - lift,
+            col1.nation[1].boycott_bitmap, (long)col1.nation[1].gold);
+    rc = 1;
+  }
+  col1.nation[1].trade.gold[COLONIZE_CARGO_SUGAR] = 2000;
+  col1.nation[1].boycott_bitmap = 1u << COLONIZE_CARGO_SUGAR;
+  ai_euro_improved_lift_boycotts(&ctx, 1);
+  if (rc == 0 && col1.nation[1].boycott_bitmap == 0) {
+    fprintf(stderr, "boycott: little sugar trade keeps the boycott\n");
+    rc = 1;
+  }
+  mods_campaign_set(0);
+  return rc;
+}
+
 /* #1904: an improved AI's colony tile takes the handout at 4 - difficulty. */
 static int case_commons_mirror(void) {
   static ColonizeCol1Save col1;
@@ -1129,6 +1204,7 @@ static const TestCase k_cases[] = {
   {"artillery_wanted", case_artillery_wanted},
   {"father_pick", case_father_pick},
   {"sale_tax", case_sale_tax},
+  {"boycott", case_boycott},
   {"commons_mirror", case_commons_mirror},
   {"wide_islet_sites", case_wide_islet_sites},
   {"poor_site", case_poor_site},

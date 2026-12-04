@@ -751,6 +751,127 @@ int ai_euro_europe_train_expert(ColonizeTurnContext* ctx, int nation, int profes
   return 1;
 }
 
+/* ===== Boycotts (#1982) ===== */
+
+/* #1982 (not DOS): DOS's AI trades boycotted goods freely, ships and buys
+ * alike; an improved nation honours its boycotts as a human must. Its Custom
+ * Houses still sell them (FUN_364b_0688 has no boycott test). */
+bool ai_euro_improved_boycotted(const ColonizeTurnContext* ctx, int nation, int cargo) {
+  return ctx && ctx->col1_ok && ctx->col1 && nation >= 0 && nation < 4 && cargo >= 0 &&
+         cargo < COLONIZE_CARGO_COUNT && ai_euro_improved(ctx, nation) &&
+         (ctx->col1->nation[nation].boycott_bitmap & (1u << cargo)) != 0;
+}
+
+/* Back taxes that lift the boycott on `cargo`: 500 times its Europe ask
+ * (FUN_38fd_2dfe, without DOS's 16-bit wrap). */
+long ai_euro_improved_boycott_lift_cost(const ColonizeTurnContext* ctx, int nation, int cargo) {
+  return 500L * europe_nation_buy_price(ctx->europe, ctx->col1, nation, cargo);
+}
+
+/* Share (percent) of the nation's stock of `cargo` held in colonies with a
+ * Custom House, which keep selling it under a boycott. */
+static int ai_euro_improved_custom_share(const ColonizeTurnContext* ctx, int nation, int cargo) {
+  const int ch_row = colonies_building_row(ctx->colonies, COLONY_BUILDING_CUSTOM_HOUSE);
+  long all = 0;
+  long ch = 0;
+  for (int i = 0; ctx->colonies && i < COLONIZE_COLONIES_MAX; ++i) {
+    const ColonizeColony* c = &ctx->colonies->colonies[i];
+    if (c->active && c->nation_id == nation) {
+      all += c->stock[cargo];
+      ch += ch_row >= 0 && ch_row < COLONIZE_BUILDING_TYPES_MAX && c->has_building[ch_row] ? c->stock[cargo] : 0;
+    }
+  }
+  return all > 0 ? (int)(ch * 100 / all) : 0;
+}
+
+/* Gold a boycott on `cargo` costs the nation over `turns` turns: its average
+ * Europe sales of the good per turn so far (trade.gold), less the share its
+ * Custom Houses would still sell, plus its average purchases of it, which
+ * the boycott stops outright. ponytail: the whole game's average, not a
+ * recent window. */
+long ai_euro_improved_boycott_loss(const ColonizeTurnContext* ctx, int nation, int cargo, int turns) {
+  if (!ctx || !ctx->col1_ok || !ctx->col1 || nation < 0 || nation > 3 || cargo < 0 || cargo >= COLONIZE_CARGO_COUNT) {
+    return 0;
+  }
+  const long played = ctx->col1->head.turn > 0 ? (long)ctx->col1->head.turn : 1L;
+  const long gold = (long)ctx->col1->nation[nation].trade.gold[cargo];
+  const long sold = gold > 0 ? gold * (100 - ai_euro_improved_custom_share(ctx, nation, cargo)) / 100 : 0;
+  const long bought = gold < 0 ? -gold : 0;
+  return (sold + bought) * turns / played;
+}
+
+/* Raise accepted vs tea party over `cargo` (dumping `tons` of it): the party
+ * keeps `delta` percent of tax off every Europe and Custom House sale for
+ * AI_EURO_TAX_HORIZON turns (a raise is for good; sales taken at twice the
+ * average so far, the current rate when they grew steadily), and costs the
+ * goods dumped, at their after-tax Europe value, plus the boycott, which is
+ * never dearer than its back taxes: the nation lifts it once it bites
+ * (ai_euro_improved_lift_boycotts). */
+bool ai_euro_improved_tea_party_worth(const ColonizeTurnContext* ctx, int nation, int delta, int cargo, int tons) {
+  if (!ai_euro_improved(ctx, nation) || delta <= 0 || cargo < 0 || cargo >= COLONIZE_CARGO_COUNT) {
+    return false;
+  }
+  const ColonizeCol1Nation* nat = &ctx->col1->nation[nation];
+  const long played = ctx->col1->head.turn > 0 ? (long)ctx->col1->head.turn : 1L;
+  long sales = 0;
+  for (int g = 0; g < COLONIZE_CARGO_COUNT; ++g) {
+    sales += nat->trade.gold[g] > 0 ? (long)nat->trade.gold[g] : 0;
+  }
+  const long saved = 2 * sales * delta / 100 * AI_EURO_TAX_HORIZON / played;
+  const int tax = europe_tax_byte(nat->tax_rate);
+  const long dumped = europe_net_after_tax(europe_nation_sell_price(ctx->europe, ctx->col1, nation, cargo) * tons, tax);
+  long boycott = ai_euro_improved_boycott_loss(ctx, nation, cargo, AI_EURO_TAX_HORIZON);
+  const long lift = ai_euro_improved_boycott_lift_cost(ctx, nation, cargo);
+  boycott = boycott < lift ? boycott : lift;
+  if (getenv("AI_BOYCOTT_TRACE")) {
+    fprintf(stderr, "[boycott] n%d t%ld raise %d cargo %d tons %d saved %ld dumped %ld boycott %ld lift %ld\n", nation,
+            played, delta, cargo, tons, saved, dumped, boycott, lift);
+  }
+  return saved > dumped + boycott;
+}
+
+/* What the nation's boycotts cost it, the gold Fugger would save: each
+ * boycotted good's blocked trade over AI_EURO_TAX_HORIZON turns, capped at
+ * its back taxes. */
+long ai_euro_improved_boycott_burden(const ColonizeTurnContext* ctx, int nation) {
+  if (!ctx || !ctx->col1_ok || !ctx->col1 || nation < 0 || nation > 3) {
+    return 0;
+  }
+  long sum = 0;
+  for (int g = 0; g < COLONIZE_CARGO_COUNT; ++g) {
+    if ((ctx->col1->nation[nation].boycott_bitmap & (1u << g)) != 0) {
+      const long loss = ai_euro_improved_boycott_loss(ctx, nation, g, AI_EURO_TAX_HORIZON);
+      const long lift = ai_euro_improved_boycott_lift_cost(ctx, nation, g);
+      sum += loss < lift ? loss : lift;
+    }
+  }
+  return sum;
+}
+
+/* Pays the back taxes on a boycotted good once the trade it blocks over the
+ * next AI_EURO_BOYCOTT_LIFT_TURNS turns is worth more than they cost, out of
+ * free gold. */
+void ai_euro_improved_lift_boycotts(ColonizeTurnContext* ctx, int nation) {
+  if (!ai_euro_improved(ctx, nation) || !ctx->col1_ok || !ctx->col1) {
+    return;
+  }
+  ColonizeCol1Nation* nat = &ctx->col1->nation[nation];
+  for (int g = 0; g < COLONIZE_CARGO_COUNT && nat->boycott_bitmap != 0; ++g) {
+    if ((nat->boycott_bitmap & (1u << g)) == 0) {
+      continue;
+    }
+    const long cost = ai_euro_improved_boycott_lift_cost(ctx, nation, g);
+    if (cost > 0 && ai_euro_improved_boycott_loss(ctx, nation, g, AI_EURO_BOYCOTT_LIFT_TURNS) > cost &&
+        ai_euro_gold_free(ctx, nation) >= cost) {
+      europe_nation_gold_add(ctx->europe, ctx->col1, nation, -cost);
+      nat->boycott_bitmap = (uint16_t)(nat->boycott_bitmap & ~(1u << g));
+      if (getenv("AI_BOYCOTT_TRACE")) {
+        fprintf(stderr, "[boycott] n%d t%d lifts cargo %d for %ld\n", nation, (int)ctx->col1->head.turn, g, cost);
+      }
+    }
+  }
+}
+
 /* ===== Sale tax ===== */
 
 int ai_euro_improved_sale_net(ColonizeTurnContext* ctx, int nation, int gross) {
