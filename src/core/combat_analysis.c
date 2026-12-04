@@ -535,8 +535,12 @@ static void combat_analysis_snap_chrome(
   chrome->sprite = units_map_sprite(pool, unit_id);
   chrome->display_type = units_display_type_index(pool, unit_id);
   chrome->nation_id = u->nation_id;
-  /* #1177a: the header chrome is FUN_112b_01ba too, so the AI plan glyph shows. */
-  chrome->orders = unit_chrome_unit_badge_index(u, u->orders);
+  /* #1177a: the header chrome is FUN_112b_01ba too (FUN_281f_02bc, 636c:00f9), so the
+   * AI plan glyph shows, a foreign hull its holds digit and a foreign Privateer its
+   * 'X' with no flag (#1979). The game loop sets the viewer every frame. */
+  chrome->orders = unit_chrome_unit_badge_index(
+    u, units_render_viewer_badge(pool, u, -1, &chrome->privateer_mask)
+  );
   /* DOS FUN_112b_01ba's 4th badge arm is Artillery + the damaged bit
    * (+0x3148 bit7), not "aboard a ship" — see unit_chrome.h. */
   chrome->damaged = (u->col1_flags15 & 0x80u) != 0;

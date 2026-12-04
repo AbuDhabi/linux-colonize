@@ -123,6 +123,7 @@ typedef struct CombatAnalysisSideChrome {
   int nation_id;
   int orders;
   bool damaged; /* +0x3148 bit7: damaged Artillery badge arm */
+  bool privateer_mask; /* foreign Privateer: black flag + white 'X' */
 } CombatAnalysisSideChrome;
 
 typedef struct CombatAnalysisDialog {

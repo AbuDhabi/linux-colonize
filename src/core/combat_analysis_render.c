@@ -36,6 +36,16 @@ static void combat_analysis_blit_side(
   if (!fb || !chrome || !icons || chrome->sprite < 0 || chrome->sprite >= icons->sprite_count) {
     return;
   }
+  if (chrome->privateer_mask) {
+    /* Same black flag + white 'X' as units_render_on_map. */
+    const int white =
+      active_palette ? assets_palette_nearest_rgb(active_palette, 255, 255, 255) : 15;
+    unit_chrome_blit(
+      fb, font, icons, chrome->sprite, x, y, UNIT_CHROME_SPRITE_ORDERS, 0, chrome->display_type,
+      chrome->nation_id, chrome->orders, false, chrome->damaged, 0, white
+    );
+    return;
+  }
   unit_chrome_blit_unit_for_palette(
     fb,
     font,
