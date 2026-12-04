@@ -22,6 +22,7 @@
 #include "core/dos_rng.h"
 #include "core/europe.h"
 #include "core/founding_fathers.h"
+#include "core/mods.h"
 #include "core/map.h"
 #include "core/popup_msg.h"
 #include "core/turn.h"
@@ -3060,6 +3061,57 @@ static int case_153e_usa_franklin_asks_worthy(void) {
   return 0;
 }
 
+/* #1986: an improved AI holding Franklin over a human without him offers
+ * @WORTHY as its own choice and the human can only accept: "No" still signs.
+ * When the human holds Franklin too, the two cancel and "No" keeps the war. */
+static int s_franklin_saw_worthy;
+static int franklin_pick_no(const char* body) {
+  if (test_body_is_section(body, "WORTHY") || strstr(body, "demarcation")) {
+    s_franklin_saw_worthy = 1;
+  }
+  return 2;
+}
+
+static int franklin_worthy_peace(bool human_franklin, int* saw) {
+  ai_diplo_talk_reset();
+  static TreatyFx f;
+  if (treaty_fx_init(&f) != 0) {
+    return -1;
+  }
+  ColonizeCol1Save* e = &f.col1;
+  e->player[1].control = 1;
+  e->nation[1].founding_fathers[FF_BENJAMIN_FRANKLIN / 8] |= (uint8_t)(1u << (FF_BENJAMIN_FRANKLIN % 8));
+  if (human_franklin) {
+    e->nation[0].founding_fathers[FF_BENJAMIN_FRANKLIN / 8] |= (uint8_t)(1u << (FF_BENJAMIN_FRANKLIN % 8));
+  }
+  mods_campaign_set(1u << MOD_AI_IMPROVEMENTS);
+  s_franklin_saw_worthy = 0;
+  (void)ai_diplo_153e_encounter(&f.ctx, 0, 1, f.unit_id, -1);
+  treaty_fx_drain(&f, franklin_pick_no);
+  mods_campaign_set(0);
+  const int peace = (e->nation[0].euro_relation[1] & AI_DIPLO_PEACE) ||
+                    (e->nation[1].euro_relation[0] & AI_DIPLO_PEACE);
+  ai_diplo_talk_reset();
+  fx_map_free(&f.map);
+  *saw = s_franklin_saw_worthy;
+  return peace;
+}
+
+static int case_153e_improved_franklin_forces_yes(void) {
+  int saw = 0;
+  const int forced = franklin_worthy_peace(false, &saw);
+  if (forced != 1 || !saw) {
+    fprintf(stderr, "  forced peace %d worthy %d\n", forced, saw);
+    return fail("improved AI Franklin: the human can only accept @WORTHY");
+  }
+  const int cancelled = franklin_worthy_peace(true, &saw);
+  if (cancelled != 0 || !saw) {
+    fprintf(stderr, "  cancelled peace %d worthy %d\n", cancelled, saw);
+    return fail("both hold Franklin: No keeps the war");
+  }
+  return 0;
+}
+
 static int s_chord_id;
 static int s_chord_count;
 static void chord_record(int id) {
@@ -3189,6 +3241,7 @@ static const TestCase k_cases[] = {
     {"case_153e_withdraw_refusal_tone", case_153e_withdraw_refusal_tone},
     {"case_153e_usa_signs_without_worthy", case_153e_usa_signs_without_worthy},
     {"case_153e_usa_franklin_asks_worthy", case_153e_usa_franklin_asks_worthy},
+    {"case_153e_improved_franklin_forces_yes", case_153e_improved_franklin_forces_yes},
     {"case_ai_pair_news_reaches_human", case_ai_pair_news_reaches_human},
     {"case_465b_sneak_names_attacker", case_465b_sneak_names_attacker},
     {"case_153e_open_plays_nation_chord", case_153e_open_plays_nation_chord},

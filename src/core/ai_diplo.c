@@ -932,6 +932,26 @@ static int ai_diplo_153e_census_at(const uint8_t* row, int nation, int continent
   return row[nation * 16 + continent_id];
 }
 
+/*
+ * Franklin (FF 0x13) for `n` facing `other`. DOS reads only n's ownership.
+ * MOD_AI_IMPROVEMENTS #1986 (not DOS): when either side is an improved nation
+ * and `other` holds him too, the two cancel out and normal diplomacy runs.
+ */
+static int ai_diplo_franklin_edge(const ColonizeTurnContext* ctx, int n, int other) {
+  const ColonizeCol1Save* col1 = ctx->col1;
+  if (!founding_fathers_nation_has(col1, n, FF_BENJAMIN_FRANKLIN)) {
+    return 0;
+  }
+  return !(founding_fathers_nation_has(col1, other, FF_BENJAMIN_FRANKLIN) &&
+           (ai_euro_improved(ctx, n) || ai_euro_improved(ctx, other)));
+}
+
+/* #1986: an improved nation's Franklin edge over `other`. The side without
+ * him must seek peace; the holder alone decides between war and peace. */
+static int ai_diplo_franklin_holds(const ColonizeTurnContext* ctx, int n, int other) {
+  return ai_euro_improved(ctx, n) && ai_diplo_franklin_edge(ctx, n, other);
+}
+
 Ai153eWorthinessScore ai_diplo_153e_worthiness_score(
   ColonizeTurnContext* ctx, int self, int target, int encounter_unit, int forced_gate
 ) {
@@ -1095,8 +1115,9 @@ Ai153eWorthinessScore ai_diplo_153e_worthiness_score(
     worthy = 0;
   }
 
-  /* raw 528-535: FUN_1000_89a4(self, 0x13) = Franklin owned. */
-  const int franklin = founding_fathers_nation_has(col1, self, FF_BENJAMIN_FRANKLIN) ? 1 : 0;
+  /* raw 528-535: FUN_1000_89a4(self, 0x13) = Franklin owned (#1986: unless
+   * an improved target's own Franklin cancels his). */
+  const int franklin = ai_diplo_franklin_edge(ctx, self, target);
   int old_stamp = out.old_stamp;
   if (franklin) {
     forced_conflict = 0;
@@ -1324,8 +1345,8 @@ static void ai_talk_gold(ColonizeTurnContext* ctx, int from, int to, int amount)
   europe_nation_gold_add(ctx->europe, ctx->col1, from, -(long)amount);
   europe_nation_gold_add(ctx->europe, ctx->col1, to, (long)amount);
 }
-static int ai_talk_franklin(ColonizeTurnContext* ctx, int n) {
-  return founding_fathers_nation_has(ctx->col1, n, FF_BENJAMIN_FRANKLIN) ? 1 : 0;
+static int ai_talk_franklin(ColonizeTurnContext* ctx, int n, int other) {
+  return ai_diplo_franklin_edge(ctx, n, other);
 }
 static int ai_talk_peace(ColonizeTurnContext* ctx, int a, int b) {
   return (ai_diplo_read(ctx->col1, a, b) & AI_DIPLO_PEACE) != 0;
@@ -1568,7 +1589,7 @@ static void ai_diplo_153e_finish_timer(ColonizeTurnContext* ctx, int self, int t
     return;
   if (ai_talk_peace(ctx, self, target)) {
     int cool = (6 - (int)ctx->col1->head.difficulty) * 2;
-    if (ai_talk_franklin(ctx, self)) cool >>= 1;
+    if (ai_talk_franklin(ctx, self, target)) cool >>= 1;
     ctx->col1->nation[target].treaty_timer[self] = (uint8_t)cool;
   }
 }
@@ -1615,7 +1636,7 @@ static void ai_talk_peace_offer(ColonizeTurnContext* ctx) {
     k->stage = AI_TALK_ST_PEACEMENU;
     return;
   }
-  if (k->usa && !ai_talk_franklin(ctx, k->self)) {
+  if (k->usa && !ai_talk_franklin(ctx, k->self, k->target)) {
     /* raw 97991-97994: the USA leg sets local_a = 1 without the dialog.
      * Not when Franklin forced the offer: the human is asked (dos_bugs_ai.md DB-116). */
     ai_talk_sign_worthy(ctx);
@@ -1623,7 +1644,10 @@ static void ai_talk_peace_offer(ColonizeTurnContext* ctx) {
   }
   static const char* const no_fallback[2] = {"", ""};
   k->stage = AI_TALK_ST_WORTHY;
-  ai_talk_choice(ctx, "WORTHY", &tok, no_fallback, 2, AI_TALK_ST_WORTHY);
+  /* #1986: an improved target holding Franklin over the human offers this
+   * partition as his choice; the human may only accept ("Yes"). */
+  const int count = ai_diplo_franklin_holds(ctx, k->target, k->self) ? 1 : 2;
+  ai_talk_choice(ctx, "WORTHY", &tok, no_fallback, count, AI_TALK_ST_WORTHY);
 }
 
 /* ai_talk_advance is a state machine over Ai153eTalk stages; each stage below
@@ -2008,7 +2032,7 @@ static AiTalkStepStatus ai_talk_stage_ally_pay(
   if (base < 10) base = 10;
   if (base > 200) base = 200;
   int cost = (int)base * 50;
-  if (ai_talk_franklin(ctx, h)) {
+  if (ai_talk_franklin(ctx, h, t)) {
     cost >>= 1;
   }
   k->ally_cost = cost;
@@ -2214,7 +2238,7 @@ static void ai_talk_resume(ColonizeTurnContext* ctx, int stage, int choice) {
       ai_talk_advance(ctx);
       return;
     case AI_TALK_ST_WORTHY:
-      if (choice == 1) {
+      if (choice == 1 || ai_diplo_franklin_holds(ctx, t, h)) { /* #1986: Yes only */
         ai_talk_sign_worthy(ctx);
       } else {
         k->stage = AI_TALK_ST_GIVECASH;
@@ -2258,7 +2282,7 @@ static void ai_talk_resume(ColonizeTurnContext* ctx, int stage, int choice) {
           if (k->sieges_paid) {
             cost -= k->own_border * 0x32;
           }
-          if (ai_talk_franklin(ctx, h)) {
+          if (ai_talk_franklin(ctx, h, t)) {
             cost >>= 1;
           }
           if (cost < 100) {
@@ -2283,7 +2307,7 @@ static void ai_talk_resume(ColonizeTurnContext* ctx, int stage, int choice) {
       } else if (choice == 3) {
         /* tribute demand by the human (raw :98360-98395) */
         int tribute_gold = k->dominance; /* hundreds until the *= 100 below */
-        if (ai_talk_franklin(ctx, h) && ai_talk_rng(ctx, 0, 2) == 0) {
+        if (ai_talk_franklin(ctx, h, t) && ai_talk_rng(ctx, 0, 2) == 0) {
           tribute_gold++;
         }
         const int cap = (int)(europe_nation_gold(ctx->europe, col1, t) / 100u);
@@ -2729,7 +2753,9 @@ void ai_diplo_treaty_timers(ColonizeTurnContext* ctx, int nation_id) {
     if (!t || !f) {
       continue;
     }
-    if ((*f & 0x08) != 0 && *t == 0 && ctx->rng && dos_rng_range(ctx->rng, 0, 3) == 0) {
+    /* #1986: no war intent toward an improved nation's Franklin edge. */
+    if ((*f & 0x08) != 0 && *t == 0 && ctx->rng && !ai_diplo_franklin_holds(ctx, other, nation_id) &&
+        dos_rng_range(ctx->rng, 0, 3) == 0) {
       *f = (uint8_t)((*f & 0xb7) | AI_DIPLO_WAR_INTENT);
       if (!dos_buggy_behavior()) {
         ai_diplo_clear_both(ctx->col1, nation_id, other, AI_DIPLO_PEACE); /* TB-54 */
@@ -2787,11 +2813,16 @@ static void ai_diplo_13b0_treaty_tick(ColonizeTurnContext* ctx, int a, int b, bo
     /* MOD_AI_IMPROVEMENTS #1873 (not DOS): DOS AI pairs never leave a war;
      * two improved nations sign peace once neither wants to fight on
      * (#1913: worthiness plus the war's length, fights and colonies). */
-    const bool improved = ai_euro_improved(ctx, a) && ai_euro_improved(ctx, b);
+    /* #1986: an improved Franklin holder alone decides; the other side's
+     * will to fight on does not count. */
+    const bool fa = ai_diplo_franklin_holds(ctx, a, b) != 0;
+    const bool fb = ai_diplo_franklin_holds(ctx, b, a) != 0;
+    const bool improved = (ai_euro_improved(ctx, a) && ai_euro_improved(ctx, b)) || fa || fb;
     if (improved) {
       ai_diplo_war_mark_checked(col1, a, b);
     }
-    if (improved && ai_diplo_war_momentum(ctx, a, b) <= 0 && ai_diplo_war_momentum(ctx, b, a) <= 0) {
+    if (improved && (fb || ai_diplo_war_momentum(ctx, a, b) <= 0) &&
+        (fa || ai_diplo_war_momentum(ctx, b, a) <= 0)) {
       ai_diplo_clear_both(col1, a, b, AI_DIPLO_WAR | AI_DIPLO_WAR_INTENT);
       rel_ab = col1->nation[a].euro_relation[b];
       rel_ba = col1->nation[b].euro_relation[a];
@@ -2809,7 +2840,9 @@ static void ai_diplo_13b0_treaty_tick(ColonizeTurnContext* ctx, int a, int b, bo
   tok.string0 = na;
   tok.string1 = nb;
   char body[AI_POPUP_BODY_LEN];
-  const int worthy = ai_euro_10ec_war_worthy(ctx, a, b) || ai_euro_10ec_war_worthy(ctx, b, a);
+  /* #1986: the side facing an improved nation's Franklin must seek peace. */
+  const int worthy = (!ai_diplo_franklin_holds(ctx, b, a) && ai_euro_10ec_war_worthy(ctx, a, b)) ||
+                     (!ai_diplo_franklin_holds(ctx, a, b) && ai_euro_10ec_war_worthy(ctx, b, a));
   if (!worthy) {
     if ((rel_ab & AI_DIPLO_PEACE) == 0) {
       popup_msg_fill(ctx->messages, "SIGNTREATY", &tok, "", body, sizeof(body));
