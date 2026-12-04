@@ -104,7 +104,7 @@ non-expert working his expert job (less one for each expert of his kind
 working elsewhere, who could take that place instead), and more the dearer his expert is on
 the Europe Train list (@JOB column 3, `colonies_job_train_cost`; untrainable
 rows count 0, and the widest price gap is worth less than one such
-non-expert), so with no real need the school takes the dearest expert to spare.
+non-expert), so with no real need the school takes the dearest expert to spare. Only a teacher the school accepts is seated (`colonies_assign_workplace`: @NOTEACHER, @NEEDCOLLEGE, @NEEDUNIVERSITY), by a move or a swap; a refused seat left the colonist to `colonies_auto_assign_idle`, which put an expert blacksmith back in a dry Lumber Mill every turn.
 A field expert teacher (farmer, fisherman, ...) also scores his graduates'
 future surplus: his yield over a non-expert's on the best open plot for the
 job, at the governor's weight for it, times the turns left to 1850 after he graduates over the turns he takes (`gov_teach_payback`: 4 / 6 / 8 by school level; #1957), while

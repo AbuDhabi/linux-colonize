@@ -295,6 +295,18 @@ static double gov_score(const GovCtx* g, const ColonizeColony* plan) {
     const int job = p->building_type >= 0
                       ? colonies_building_occupation(g->w->colonies, p->building_type)
                       : p->field_job;
+    /* Only a teacher colonies_assign_workplace seats (@NOTEACHER,
+     * @NEEDCOLLEGE, @NEEDUNIVERSITY): a refused plan left the colonist to
+     * colonies_auto_assign_idle, which put an expert blacksmith (College
+     * tier, Schoolhouse only) back in a dry Lumber Mill every turn (discard
+     * t295-297, Port Royal). The move pass already asks
+     * colonies_job_row_offered; this catches the swap pass, which traded a
+     * Schoolhouse seat a qualified teacher had just taken. */
+    if (job == COLONIES_JOB_TEACHER && p->building_type != g->orig->colonists[i].building_type &&
+        (!colonies_profession_may_teach(p->profession) ||
+         colonies_school_tier_shortfall(g->w->colonies, plan, p->profession) != 0)) {
+      return -1e18;
+    }
     if (job >= 0 && job == p->profession) {
       s += GOV_EXPERT_TIEBREAK;
     }
