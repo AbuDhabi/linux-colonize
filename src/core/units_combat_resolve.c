@@ -1720,7 +1720,12 @@ static int units_coastal_fort_fire_impl(
           memset(&tok, 0, sizeof(tok));
           tok.string0 = units_fort_fire_name(colonies, col);
           tok.string1 = col->name[0] ? col->name : "";
-          tok.string2 = units_combat_nation_label(col1, ship_nation);
+          /* Port divergence (user 2026-12-04, port_bugs.md #1979): DOS names the
+           * ship's nation here even for a Privateer; the port shrouds it like
+           * the map does, unless the human owns it or Complete Map is on. */
+          const bool shroud = units_type_is_privateer(ship_type) && ship_nation != human_nation &&
+                              !(col1 && col1->head.show_entire_map);
+          tok.string2 = shroud ? "" : units_combat_nation_label(col1, ship_nation);
           tok.string3 = ship_type && ship_type->name[0] ? ship_type->name : "";
           units_combat_enqueue_tok(
             AI_POPUP_TAG_COMBAT_SHIP, "FORTFIRE", col->nation_id, ship_nation, 0, &tok, ""

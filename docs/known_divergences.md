@@ -38,6 +38,14 @@ declaration DOS still prints "Spanish" ("Span." on the sidebar). The port
 uses `reports_nation_adjective_woi` / `map_panel_nationality` ("Rebel" /
 "Tory") on both, so they agree with the combat and popup text that DOS
 itself routes through `FUN_281f_09a4` (user request 2026-10-06, #202).
+
+### #1979 — @FORTFIRE does not name a foreign Privateer's nation
+DOS `FUN_364b_03f6` (raw 57104) fills @FORTFIRE's `%STRING2` with
+`FUN_281f_09a4(owner)` for any ship, so a coastal fort firing on a Privateer
+reveals its owner. The port leaves `%STRING2` empty for a Privateer the viewer
+does not own (Complete Map off), matching the map's black-flag 'X'
+(`units_combat_resolve.c`, user request 2026-12-04). Ship-to-ship combat
+results (@SHIPDAMAGE / @SHIPSUNK) still name the nation, as in DOS.
 The divergence is the selected-unit block only (raw 78880, DS:0x97f0 nibble
 table): the sidebar's foreign-stack row already calls `09a4` in DOS
 (raw 79267), so the port matches DOS there.

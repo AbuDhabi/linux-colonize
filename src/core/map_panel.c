@@ -1517,7 +1517,8 @@ COLONIZE_INTERNAL void map_panel_render_minimap(MapPanelRenderCtx* c) {
            * units_shown_to (dos_bugs.md DB-65). */
           if (u && (units_shown_to(u, fog_nation) || entire_map)) {
             color = map_panel_minimap_owner_color(owner, c->active_palette);
-            if (u->type_index == UNITS_KIND_PRIVATEER && u->nation_id != fog_nation &&
+            if (units_type_is_privateer(units_type(units, u->type_index)) &&
+                u->nation_id != fog_nation &&
                 !entire_map && units_tile_chain_next_id(units, head) < 0) {
               color = 8;
             }
