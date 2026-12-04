@@ -2993,10 +2993,10 @@ static int case_153e_usa_signs_without_worthy(void) {
 }
 
 /* dos_bugs_ai.md DB-116: with Franklin the human still gets @WORTHY from a USA
- * target, and "No" keeps the war. */
+ * target, naming its President, and "No" keeps the war. */
 static int usa_pick_no(const char* body) {
-  if (test_body_is_section(body, "WORTHY")) {
-    s_usa_saw_worthy = 1;
+  if (test_body_is_section(body, "WORTHY") || strstr(body, "demarcation")) {
+    s_usa_saw_worthy = strstr(body, "by order of the President") ? 2 : 1;
   }
   return 2;
 }
@@ -3011,6 +3011,14 @@ static int case_153e_usa_franklin_asks_worthy(void) {
   e->nation[1].nation_flags |= 0x04;
   e->nation[0].founding_fathers[FF_BENJAMIN_FRANKLIN / 8] |=
     (uint8_t)(1u << (FF_BENJAMIN_FRANKLIN % 8));
+  static ColonizeMsgCatalog mod_game; /* data/mods @MODGREATLEADER2USA */
+  if (mod_game.section_count == 0) {
+    assets_msg_init(&mod_game);
+    assets_set_mod_data_dir("./data/mods");
+    (void)assets_msg_load_file(&mod_game, "COLONIZE/GAME.TXT");
+    assets_set_mod_data_dir("");
+  }
+  f.ctx.messages = &mod_game;
   s_usa_saw_worthy = 0;
   const int opened = ai_diplo_153e_encounter(&f.ctx, 0, 1, f.unit_id, -1);
   treaty_fx_drain(&f, usa_pick_no);
@@ -3018,9 +3026,9 @@ static int case_153e_usa_franklin_asks_worthy(void) {
                      (e->nation[1].euro_relation[0] & AI_DIPLO_PEACE);
   ai_diplo_talk_reset();
   fx_map_free(&f.map);
-  if (!opened || !s_usa_saw_worthy || peace) {
+  if (!opened || s_usa_saw_worthy != 2 || peace) {
     fprintf(stderr, "  opened %d worthy %d peace %d\n", opened, s_usa_saw_worthy, peace);
-    return fail("153e USA + Franklin: @WORTHY is asked and No signs nothing (DB-116)");
+    return fail("153e USA + Franklin: @WORTHY names the President, No signs nothing (DB-116)");
   }
   return 0;
 }

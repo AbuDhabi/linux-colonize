@@ -1275,6 +1275,14 @@ static const char* ai_talk_great_line(ColonizeTurnContext* ctx, const char* sect
   if (!ctx || !ctx->messages || nation < 0 || nation >= 4) {
     return NULL;
   }
+  /* dos_bugs_ai.md DB-116: a free nation's @WORTHY / @WAR* name their
+   * President (data/mods @MODGREATLEADER2USA), not the European crown. */
+  if (s_talk.usa && nation == s_talk.target && strcmp(section, "GREATLEADER2") == 0) {
+    const char* pres = assets_msg_line_or(ctx->messages, "MODGREATLEADER2USA", 0, NULL);
+    if (pres && pres[0]) {
+      return pres;
+    }
+  }
   const ColonizeMsgSection* sec = assets_msg_find(ctx->messages, section);
   if (!sec) {
     return NULL;

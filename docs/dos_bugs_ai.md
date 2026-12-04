@@ -394,5 +394,8 @@ treaty is just signed and the "welcomes peace" menu follows.
 
 **Port:** `ai_talk_peace_offer` (`src/core/ai_diplo.c`) shows @WORTHY (Yes/No) to a
 human who owns Franklin; without Franklin the USA leg still signs silently as DOS
-does. Test: `unit_ai_diplo` `case_153e_usa_franklin_asks_worthy`.
+does. A free nation's @GREATLEADER2 (%STRING0 of @WORTHY, @WARMEEK, @WARMANLY:
+"by order of the Stadtholder") reads data/mods `@MODGREATLEADER2USA` ("the
+President") instead, in `ai_talk_great_line`; without the section, the stock row.
+Test: `unit_ai_diplo` `case_153e_usa_franklin_asks_worthy`.
 **Status:** done (user 2026-12-02).

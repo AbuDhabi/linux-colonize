@@ -136,6 +136,11 @@ for you.  In return, your tax rate rises by {%NUMBER0%%}."
 By royal decree, the Royal University has trained
 colonists ({%STRING1}), now available in %STRING0.
 
+;       dos_bugs_ai.md DB-116: @GREATLEADER2 for a nation that won its own
+;       independence (@WORTHY "by order of", @WARMEEK/@WARMANLY "in the name of").
+@MODGREATLEADER2USA
+the President
+
 ;       mods.treaty_cancel_popup: a computer nation cancels its peace treaty
 ;       with another computer nation (FUN_5bfb_13b0 runs AI x AI only and pushes
 ;       @CANCELTREATY, which no stock GAME.TXT ships). %STRING0 = the cancelling
