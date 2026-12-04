@@ -389,6 +389,7 @@ static void europe_cash_treasure_passengers(
       ship->cargo_professions[w] = ship->cargo_professions[i];
       ship->cargo_treasure_gold[w] = gold;
       ship->cargo_tools[w] = ship->cargo_tools[i];
+      ship->cargo_damaged[w] = ship->cargo_damaged[i];
     }
     ++w;
   }
@@ -397,6 +398,7 @@ static void europe_cash_treasure_passengers(
     ship->cargo_professions[i] = -1;
     ship->cargo_treasure_gold[i] = 0;
     ship->cargo_tools[i] = 0;
+    ship->cargo_damaged[i] = false;
   }
   ship->cargo_count = w;
 }
@@ -454,12 +456,14 @@ void europe_disembark_passengers_to_dock(
         ship->cargo_professions[w] = ship->cargo_professions[j];
         ship->cargo_treasure_gold[w] = ship->cargo_treasure_gold[j];
         ship->cargo_tools[w] = ship->cargo_tools[j];
+        ship->cargo_damaged[w] = ship->cargo_damaged[j];
       }
       for (int j = w; j < ship->cargo_count; ++j) {
         ship->cargo_types[j] = 0;
         ship->cargo_professions[j] = -1;
         ship->cargo_treasure_gold[j] = 0;
         ship->cargo_tools[j] = 0;
+        ship->cargo_damaged[j] = false;
       }
       ship->cargo_count = w;
       return;
@@ -473,6 +477,7 @@ void europe_disembark_passengers_to_dock(
       }
       eu->dock[eu->dock_count - 1].artillery = kind == (int)UNITS_KIND_ARTILLERY;
     }
+    eu->dock[eu->dock_count - 1].damaged = ship->cargo_damaged[i];
     /* The unit record keeps its Tools byte +0x3159 through 03d0's relink. */
     eu->dock[eu->dock_count - 1].tools = ship->cargo_tools[i];
   }
@@ -480,6 +485,7 @@ void europe_disembark_passengers_to_dock(
   memset(ship->cargo_types, 0, sizeof(ship->cargo_types));
   memset(ship->cargo_treasure_gold, 0, sizeof(ship->cargo_treasure_gold));
   memset(ship->cargo_tools, 0, sizeof(ship->cargo_tools));
+  memset(ship->cargo_damaged, 0, sizeof(ship->cargo_damaged));
   for (int i = 0; i < EUROPE_SHIP_CARGO_MAX; ++i) {
     ship->cargo_professions[i] = -1;
   }

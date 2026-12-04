@@ -2624,6 +2624,34 @@ static int case_153e_sieges_takes_passengers(void) {
 }
 
 /*
+ * FUN_5bfb_153e @SIEGES paid relinks the human record itself onto the dock
+ * (FUN_281f_0880), so a damaged gun's +0x3148 bit7 stays: the dock row the
+ * port builds from it must keep the damage, not hand back a repaired gun.
+ */
+static int case_153e_sieges_keeps_damage(void) {
+  static WithdrawFx fx;
+  static EuropeScreen eu;
+  if (!withdraw_fx_init(&fx, 1)) {
+    return fail("sieges damage: alloc map");
+  }
+  memset(&eu, 0, sizeof(eu));
+  fx.ctx.europe = &eu;
+  const int did = withdraw_fx_spawn(&fx, 1, 6, 4, 0, 0); /* damaged, beside the colony */
+  units_get(&fx.units, did)->col1_flags15 |= 0x80u;
+  (void)withdraw_fx_spawn(&fx, 1, 4, 6, 0, 0); /* intact, beside the colony */
+  ai_diplo_153e_test_sieges(&fx.ctx, 0, 1, 2);
+  int rc = 0;
+  if (eu.dock_count != 2 || !eu.dock[0].damaged || eu.dock[1].damaged) {
+    fprintf(stderr, "  dock %d damaged %d/%d\n", eu.dock_count, eu.dock[0].damaged,
+            eu.dock[1].damaged);
+    rc = fail("sieges: the withdrawn unit keeps its damage bit on the dock");
+  }
+  ai_diplo_talk_reset();
+  fx_map_free(&fx.map);
+  return rc;
+}
+
+/*
  * FUN_2b5a_1112 raw 42410-42413: fortify Break Treaty ORs WAR into the
  * partner's byte (unconditionally), clears PEACE both ways and touches
  * nothing else: no 0x01 clear, no DS:0x53c8. The one-row WAR is TB-54, so
@@ -3140,6 +3168,7 @@ static const TestCase k_cases[] = {
     {"case_153e_war_bit_survives_givecash_peace", case_153e_war_bit_survives_givecash_peace},
     {"case_153e_esc_falls_through_1636", case_153e_esc_falls_through_1636},
     {"case_153e_sieges_takes_passengers", case_153e_sieges_takes_passengers},
+    {"case_153e_sieges_keeps_damage", case_153e_sieges_keeps_damage},
     {"case_relation_writes_preserve_player_bytes", case_relation_writes_preserve_player_bytes},
     {"case_153e_talk_tokens_474", case_153e_talk_tokens_474},
     {"case_153e_piracy_recall_keeps_royal_gift", case_153e_piracy_recall_keeps_royal_gift},

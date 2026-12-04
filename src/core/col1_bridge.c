@@ -1498,15 +1498,18 @@ COLONIZE_INTERNAL void col1_bridge_apply_europe_lanes(Col1ApplyCtx* ctx) {
       int pax_profs[EUROPE_SHIP_CARGO_MAX];
       int pax_gold[EUROPE_SHIP_CARGO_MAX];
       int pax_tools[EUROPE_SHIP_CARGO_MAX];
+      bool pax_damaged[EUROPE_SHIP_CARGO_MAX];
       int pax_n = 0;
       memset(pax_gold, 0, sizeof(pax_gold));
       memset(pax_tools, 0, sizeof(pax_tools));
+      memset(pax_damaged, 0, sizeof(pax_damaged));
       /* Chain is pax0→…→ship: walk prev from the ship, then reverse. */
       {
         int tmp_t[EUROPE_SHIP_CARGO_MAX];
         int tmp_p[EUROPE_SHIP_CARGO_MAX];
         int tmp_g[EUROPE_SHIP_CARGO_MAX];
         int tmp_tools[EUROPE_SHIP_CARGO_MAX];
+        bool tmp_damaged[EUROPE_SHIP_CARGO_MAX];
         int k = 0;
         int p = src->transport_chain.prev_unit_idx;
         for (int guard = 0; guard < (int)save->head.unit_count && p >= 0 &&
@@ -1525,6 +1528,7 @@ COLONIZE_INTERNAL void col1_bridge_apply_europe_lanes(Col1ApplyCtx* ctx) {
                 pu->cargo_hold[5] <= 100
               ? (int)pu->cargo_hold[5]
               : 0;
+          tmp_damaged[k] = pu->ship_damaged != 0; /* an Artillery's +0x3148 bit7 */
           consumed[p] = true;
           k++;
           p = pu->transport_chain.prev_unit_idx;
@@ -1534,6 +1538,7 @@ COLONIZE_INTERNAL void col1_bridge_apply_europe_lanes(Col1ApplyCtx* ctx) {
           pax_profs[pax_n] = tmp_p[j];
           pax_gold[pax_n] = tmp_g[j];
           pax_tools[pax_n] = tmp_tools[j];
+          pax_damaged[pax_n] = tmp_damaged[j];
           pax_n++;
         }
       }
@@ -1638,6 +1643,7 @@ COLONIZE_INTERNAL void col1_bridge_apply_europe_lanes(Col1ApplyCtx* ctx) {
       for (int c = 0; c < pax_n; ++c) {
         slot->cargo_treasure_gold[c] = pax_gold[c];
         slot->cargo_tools[c] = pax_tools[c];
+        slot->cargo_damaged[c] = pax_damaged[c];
       }
       col1_bridge_europe_ship_route_load(save, src, slot);
       slot->origin_plus1 = src->origin < 0x80 ? (int)src->origin + 1 : 0; /* +0x314a, raw like map units */
@@ -1923,6 +1929,7 @@ COLONIZE_INTERNAL Col1StageStatus col1_bridge_apply_units(Col1ApplyCtx* ctx) {
         if (row) {
           row->dos_type = dos_type;
           row->artillery = artillery;
+          row->damaged = artillery && src->ship_damaged;
           /* +0x314c is the row's board flag: 1 boards the next ship, 0 is
            * "Don't get on next ship" (38fd:3ade / 3aea; FUN_1427_10be raw
            * 8658-8664 boards a dock unit only on 1). port_bugs.md #1158. */
@@ -3928,6 +3935,7 @@ COLONIZE_INTERNAL void col1_bridge_capture_dock_rows(Col1CaptureCtx* ctx) {
       dst->origin = 0xff; /* 06b4 in Europe: no colony tile (271/271 DOS dock units) */
       dst->orders = orders;
       dst->profession = (uint8_t)(row->profession < 0 ? UNITS_JOB_NONE : row->profession);
+      dst->ship_damaged = row->damaged ? 1u : 0u; /* the relinked gun's +0x3148 bit7 */
       dst->transport_chain.prev_unit_idx = -1;
       dst->transport_chain.next_unit_idx = -1;
       /* The 0718 harbor spawn writes the Tools byte (+0x15): a trained Hardy
@@ -4213,6 +4221,7 @@ COLONIZE_INTERNAL void col1_bridge_capture_europe_lanes(Col1CaptureCtx* ctx) {
             if (ship->cargo_tools[c] > 0) {
               px->cargo_hold[5] = (uint8_t)ship->cargo_tools[c];
             }
+            px->ship_damaged = ship->cargo_damaged[c] ? 1u : 0u;
           }
           px->transport_chain.prev_unit_idx = (int16_t)last;
           px->transport_chain.next_unit_idx = -1;

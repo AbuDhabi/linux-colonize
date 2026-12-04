@@ -266,6 +266,7 @@ void europe_board_sentry_dockers(
      * kit reads tools as Pioneer gear, so only a Pioneers row carries it. */
     ship->cargo_tools[ship->cargo_count] =
       eu->dock[di].dos_type == EUROPE_DOCK_TYPE_PIONEERS ? eu->dock[di].tools : 0;
+    ship->cargo_damaged[ship->cargo_count] = eu->dock[di].damaged;
     ship->cargo_count++;
     /* The dock immigrant's (236,236) mirror unit leaves the pool with it. */
     europe_dock_remove_mirror_unit(eu, units, nation_id, di);
@@ -707,6 +708,9 @@ void europe_tick_voyages(EuropeScreen* eu, const ColonizeUnitPool* units) {
       t = ship.cargo_treasure_gold[a], ship.cargo_treasure_gold[a] = ship.cargo_treasure_gold[b],
       ship.cargo_treasure_gold[b] = t;
       t = ship.cargo_tools[a], ship.cargo_tools[a] = ship.cargo_tools[b], ship.cargo_tools[b] = t;
+      const bool d = ship.cargo_damaged[a];
+      ship.cargo_damaged[a] = ship.cargo_damaged[b];
+      ship.cargo_damaged[b] = d;
     }
     europe_disembark_passengers_to_dock(eu, &ship, units);
     eu->harbor[eu->harbor_ships++] = ship;

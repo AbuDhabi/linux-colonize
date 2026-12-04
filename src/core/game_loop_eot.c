@@ -384,15 +384,19 @@ bool game_ship_sail_to_europe(ColonizeGameState* game, int sid) {
   int hold_amts[EUROPE_SHIP_CARGO_MAX];
   int cargo_treasure_gold[EUROPE_SHIP_CARGO_MAX];
   int cargo_tools[EUROPE_SHIP_CARGO_MAX];
+  bool cargo_damaged[EUROPE_SHIP_CARGO_MAX];
   bool sailed = false;
   memset(hold_types, 0, sizeof(hold_types));
   memset(hold_amts, 0, sizeof(hold_amts));
   memset(cargo_treasure_gold, 0, sizeof(cargo_treasure_gold));
   memset(cargo_tools, 0, sizeof(cargo_tools));
-  /* A Pioneer's tools cross with him (DOS keeps the whole record on the lane). */
+  memset(cargo_damaged, 0, sizeof(cargo_damaged));
+  /* A Pioneer's tools and a gun's damage bit7 cross with it (DOS keeps the
+   * whole record on the lane). */
   for (int i = 0; i < ship->cargo_count && i < EUROPE_SHIP_CARGO_MAX; ++i) {
     const ColonizeUnit* pax = units_get_const(&game->units, ship->cargo_ids[i]);
     cargo_tools[i] = pax ? pax->tools : 0;
+    cargo_damaged[i] = pax && (pax->col1_flags15 & 0x80u) != 0;
   }
   game_europe_capture_pax_professions(
     &game->units, sid, cargo_profs, EUROPE_SHIP_CARGO_MAX
@@ -467,6 +471,9 @@ bool game_ship_sail_to_europe(ColonizeGameState* game, int sid) {
           if (pax && cargo_tools[ci] > 0) {
             pax->tools = cargo_tools[ci];
           }
+          if (pax && cargo_damaged[ci]) {
+            pax->col1_flags15 |= 0x80u;
+          }
         }
         game->units.selected_id = restored;
       }
@@ -484,6 +491,10 @@ bool game_ship_sail_to_europe(ColonizeGameState* game, int sid) {
       memcpy(
         game->europe.expected[game->europe.expected_ships - 1].cargo_tools, cargo_tools,
         sizeof(cargo_tools)
+      );
+      memcpy(
+        game->europe.expected[game->europe.expected_ships - 1].cargo_damaged, cargo_damaged,
+        sizeof(cargo_damaged)
       );
       game->europe.expected[game->europe.expected_ships - 1].origin_plus1 = origin_plus1;
       game->europe.expected[game->europe.expected_ships - 1].royal_gift = royal_gift;
@@ -534,6 +545,8 @@ void game_europe_deliver_bound_ships(ColonizeGameState* game) {
     memcpy(cargo_professions, slot->cargo_professions, sizeof(cargo_professions));
     int cargo_tools[EUROPE_SHIP_CARGO_MAX];
     memcpy(cargo_tools, slot->cargo_tools, sizeof(cargo_tools));
+    bool cargo_damaged[EUROPE_SHIP_CARGO_MAX];
+    memcpy(cargo_damaged, slot->cargo_damaged, sizeof(cargo_damaged));
 
     char name[32];
     snprintf(name, sizeof(name), "%s", slot->name);
@@ -658,6 +671,9 @@ void game_europe_deliver_bound_ships(ColonizeGameState* game) {
         /* ...but a Pioneer who crossed with fewer tools keeps what he had. */
         if (pax && cargo_tools[i] > 0) {
           pax->tools = cargo_tools[i];
+        }
+        if (pax && cargo_damaged[i]) {
+          pax->col1_flags15 |= 0x80u;
         }
       }
       /*

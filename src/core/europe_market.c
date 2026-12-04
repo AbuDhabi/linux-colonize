@@ -1435,6 +1435,9 @@ int europe_dock_icon_sprite(const ColonizeUnitPool* units, const EuropeDockImmig
     return -1;
   }
   if (d->artillery) {
+    if (d->damaged) {
+      return UNITS_ICON_DAMAGED_ARTILLERY; /* FUN_112b: type 0xb + bit7 */
+    }
     const int ti = units_kind_type_index(units, UNITS_KIND_ARTILLERY);
     const ColonizeUnitType* ut = units_type(units, ti);
     return ut ? ut->icon_sprite : -1;

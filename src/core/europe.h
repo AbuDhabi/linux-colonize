@@ -167,6 +167,9 @@ typedef struct EuropeDockImmigrant {
    * its own. Set from the unit's kind by the purchase and by each dock-push caller
    * that has one (never from the row's name). */
   bool artillery;
+  /* Damage bit7 (+0x3148 0x80) of an Artillery record: DOS relinks the same
+   * record onto the dock, so a damaged gun stays damaged in Europe. */
+  bool damaged;
 } EuropeDockImmigrant;
 
 typedef struct EuropeRecruitClass {
@@ -206,6 +209,8 @@ typedef struct EuropeHarborShip {
   /* Tools a passenger carries (DOS +0x3159 rides on the unit record across the
    * lane); 0 = the kit its type is given on arrival. */
   int cargo_tools[EUROPE_SHIP_CARGO_MAX];
+  /* A passenger Artillery's damage bit7 (+0x3148 0x80), carried like the tools. */
+  bool cargo_damaged[EUROPE_SHIP_CARGO_MAX];
   int cargo_count;
   int hold_goods_type[EUROPE_SHIP_CARGO_MAX];
   int hold_goods_amount[EUROPE_SHIP_CARGO_MAX];

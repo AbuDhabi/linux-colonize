@@ -1380,6 +1380,8 @@ static void ai_talk_unit_to_europe(ColonizeTurnContext* ctx, int unit_id) {
     if (europe_dock_push_load(ctx->europe, units_display_name(ctx->units, u), u->profession)) {
       ctx->europe->dock[ctx->europe->dock_count - 1].artillery =
         units_type_kind(units_type(ctx->units, u->type_index)) == UNITS_KIND_ARTILLERY;
+      /* FUN_281f_0880 relinks the record itself: its +0x3148 bit7 stays. */
+      ctx->europe->dock[ctx->europe->dock_count - 1].damaged = (u->col1_flags15 & 0x80u) != 0;
       (void)units_despawn(ctx->units, unit_id);
     }
     return;
