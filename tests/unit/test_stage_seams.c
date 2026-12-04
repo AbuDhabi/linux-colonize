@@ -1191,6 +1191,149 @@ static int test_goto_treasure_gets_king_galleon_offer(void) {
   return rc;
 }
 
+/*
+ * Port-only escort column: a Treasure Escorting (FOLLOW) the selected soldier
+ * steps into the coastal colony with it and must get the King's Galleon offer
+ * just as if it had moved itself (user report 2026-12-04, Cortes + Galleon).
+ */
+static int test_escorted_treasure_gets_king_galleon_offer(void) {
+  ColonizeGameState game;
+  memset(&game, 0, sizeof(game));
+  if (!fx_map_alloc(&game.world_map, 8, 8, /*terrain_fill=*/2, /*with_seen=*/true)) {
+    return fail("escort treasure map alloc");
+  }
+  game.world_map_ok = true;
+  game.human_nation = 0;
+  game.col1_ok = true;
+  ai_popup_clear(&game.ai_popups);
+
+  fx_units_init(&game.units);
+  game.units_ok = true;
+  game.units.type_count = 2;
+  game.units.types[0].kind_plus1 = UNITS_KIND_TREASURE + 1;
+  game.units.types[0].movement = 1;
+  game.units.types[0].domain = COLONIZE_UNIT_DOMAIN_LAND;
+  game.units.types[1].movement = 1;
+  game.units.types[1].attack = 2;
+  game.units.types[1].domain = COLONIZE_UNIT_DOMAIN_LAND;
+
+  fx_colonies_init(&game.colonies);
+  game.colonies_ok = true;
+  ColonizeColony* colony = fx_colony_add(&game.colonies, 0, 4, 3, 1);
+  colony->colony_flags |= COLONIZE_COLONY_FLAG_COASTAL;
+  units_set_occupancy_map(&game.world_map);
+  colonies_set_occupancy_map(&game.world_map);
+
+  const int tid = units_spawn(&game.units, 0, 3, 3);
+  const int sid = units_spawn_allow_stack(&game.units, 1, 3, 3);
+  ColonizeUnit* t = units_get(&game.units, tid);
+  ColonizeUnit* s = units_get(&game.units, sid);
+  int rc = 0;
+  if (!t || !s) {
+    rc = fail("escort treasure spawn");
+  } else {
+    t->nation_id = 0;
+    s->nation_id = 0;
+    t->moves = 3;
+    s->moves = 3;
+    t->profession = 10;
+    if (!units_follow_unit(&game.units, tid, sid)) {
+      rc = fail("escort treasure follow refused");
+    } else {
+      game.units.selected_id = sid;
+      (void)game_try_unit_move(&game, colony->x, colony->y);
+      bool offered = false;
+      for (int q = 0; q < game.ai_popups.queue_count; ++q) {
+        offered |= game.ai_popups.queue[q].tag == AI_POPUP_TAG_KING_GALLEON &&
+          game.ai_popups.queue[q].payload == tid;
+      }
+      if (t->x != colony->x || t->y != colony->y) {
+        rc = fail("escorted treasure did not reach the colony");
+      } else if (!offered) {
+        rc = fail("escorted treasure arrival raised no King's Galleon offer");
+      }
+    }
+  }
+
+  colonies_set_occupancy_map(NULL);
+  units_set_occupancy_map(NULL);
+  fx_map_free(&game.world_map);
+  return rc;
+}
+
+/* Same, the soldier walking in under Go To (the pacer path). */
+static int test_escorted_goto_treasure_gets_king_galleon_offer(void) {
+  ColonizeGameState game;
+  memset(&game, 0, sizeof(game));
+  if (!fx_map_alloc(&game.world_map, 8, 8, /*terrain_fill=*/2, /*with_seen=*/true)) {
+    return fail("escort treasure map alloc");
+  }
+  game.world_map_ok = true;
+  game.human_nation = 0;
+  game.col1_ok = true;
+  ai_popup_clear(&game.ai_popups);
+
+  fx_units_init(&game.units);
+  game.units_ok = true;
+  game.units.type_count = 2;
+  game.units.types[0].kind_plus1 = UNITS_KIND_TREASURE + 1;
+  game.units.types[0].movement = 1;
+  game.units.types[0].domain = COLONIZE_UNIT_DOMAIN_LAND;
+  game.units.types[1].movement = 1;
+  game.units.types[1].attack = 2;
+  game.units.types[1].domain = COLONIZE_UNIT_DOMAIN_LAND;
+
+  fx_colonies_init(&game.colonies);
+  game.colonies_ok = true;
+  ColonizeColony* colony = fx_colony_add(&game.colonies, 0, 4, 3, 1);
+  colony->colony_flags |= COLONIZE_COLONY_FLAG_COASTAL;
+  units_set_occupancy_map(&game.world_map);
+  colonies_set_occupancy_map(&game.world_map);
+
+  const int tid = units_spawn(&game.units, 0, 3, 3);
+  const int sid = units_spawn_allow_stack(&game.units, 1, 3, 3);
+  ColonizeUnit* t = units_get(&game.units, tid);
+  ColonizeUnit* s = units_get(&game.units, sid);
+  int rc = 0;
+  if (!t || !s) {
+    rc = fail("escort treasure spawn");
+  } else {
+    t->nation_id = 0;
+    s->nation_id = 0;
+    t->moves = 3;
+    s->moves = 3;
+    t->profession = 10;
+    if (!units_follow_unit(&game.units, tid, sid)) {
+      rc = fail("escort treasure follow refused");
+    } else {
+      s->orders = UNITS_ORDER_GOTO;
+      s->goto_x = (uint8_t)colony->x;
+      s->goto_y = (uint8_t)colony->y;
+      game.units.selected_id = sid;
+      game.map_cursor_x = s->x;
+      game.map_cursor_y = s->y;
+      ColonizeInputState input;
+      memset(&input, 0, sizeof(input));
+      (void)game_update_unit_pacer(&game, &input, 100);
+      bool offered = false;
+      for (int q = 0; q < game.ai_popups.queue_count; ++q) {
+        offered |= game.ai_popups.queue[q].tag == AI_POPUP_TAG_KING_GALLEON &&
+          game.ai_popups.queue[q].payload == tid;
+      }
+      if (t->x != colony->x || t->y != colony->y) {
+        rc = fail("escorted treasure did not reach the colony");
+      } else if (!offered) {
+        rc = fail("escorted treasure arrival raised no King's Galleon offer");
+      }
+    }
+  }
+
+  colonies_set_occupancy_map(NULL);
+  units_set_occupancy_map(NULL);
+  fx_map_free(&game.world_map);
+  return rc;
+}
+
 /* FUN_465b_0000 raw 75450 / 75792: a human explorer whose rumour changes the
  * unit count (survivors join) skips the FUN_5bfb_3180 contact work, so neither
  * the unmet village next door (FUN_5bfb_022e MET bit) nor the Dutch unit on
@@ -7243,6 +7386,8 @@ static const TestCase k_cases[] = {
     {"test_trade_route_skips_captured_stop", test_trade_route_skips_captured_stop},
     {"test_trade_route_begin_moves_wagon_to_selected_stop", test_trade_route_begin_moves_wagon_to_selected_stop},
     {"test_goto_treasure_gets_king_galleon_offer", test_goto_treasure_gets_king_galleon_offer},
+    {"test_escorted_treasure_gets_king_galleon_offer", test_escorted_treasure_gets_king_galleon_offer},
+    {"test_escorted_goto_treasure_gets_king_galleon_offer", test_escorted_goto_treasure_gets_king_galleon_offer},
     {"test_human_lcr_count_change_skips_contact", test_human_lcr_count_change_skips_contact},
     {"test_human_burial_answer_gates_move_tail", test_human_burial_answer_gates_move_tail},
     {"test_map_o_key_does_not_board", test_map_o_key_does_not_board},

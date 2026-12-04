@@ -455,6 +455,7 @@ void set_status_menu_row(ColonizeGameState* game, const char* section, int row, 
 void game_trade_route_retarget(ColonizeGameState* game, ColonizeUnit* u);
 bool game_trade_route_lane_sail(ColonizeGameState* game, ColonizeUnit* u);
 void game_move_arrival_tail(ColonizeGameState* game, ColonizeUnit* u);
+void game_column_treasure_offer(ColonizeGameState* game, const int* ids, int n, int x, int y);
 void game_ui_drag_clear(ColonizeGameState* game);
 void game_ui_drag_set_icon(ColonizeGameState* game, int sprite);
 bool game_unit_selectable(const ColonizeGameState* game, const ColonizeUnit* u);

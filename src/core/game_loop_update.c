@@ -1118,6 +1118,8 @@ static GameUpdateStep game_pacer_goto_step(
       units_is_sea(&game->units, active_id) && game->europe_ok &&
       active->goto_x < UNITS_GOTO_NONE && active->goto_y < UNITS_GOTO_NONE &&
       map_tile_is_high_seas(&game->world_map, goto_dest_x, goto_dest_y);
+    int column[UNITS_TILE_STACK_MAX];
+    const int column_n = units_column_escorts(&game->units, active_id, column, UNITS_TILE_STACK_MAX);
     const ColonizeWorld w = game_world(game);
     const bool stepped = units_advance_goto_one_step_w(&w, active_id);
     ColonizeUnit* again = units_get(&game->units, active_id);
@@ -1150,7 +1152,10 @@ static GameUpdateStep game_pacer_goto_step(
        * exhausted — the same tail a player-driven move gets (FUN_479b_0972
        * raw 77077 walks a human goto step through FUN_291f_044e, the
        * arrow-key executor). */
+      const int ax = again ? again->x : -1;
+      const int ay = again ? again->y : -1;
       game_after_unit_step(game);
+      game_column_treasure_offer(game, column, column_n, ax, ay);
     } else {
       /* Arrived (orders cleared), ran out of moves this step, or
        * genuinely stuck (blocked path) — none of those should freeze

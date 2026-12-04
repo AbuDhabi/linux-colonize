@@ -1115,6 +1115,19 @@ static void game_treasure_step_offer(ColonizeGameState* game, const ColonizeUnit
   }
 }
 
+/* Port-only escort column: an Escorting Treasure that stepped onto (x,y) with
+ * its leader gets the same arrival offer as if it had moved itself. `ids` is
+ * the column taken before the step: the leader's tail runs before the escorts
+ * follow, and a Go To arrival releases the column. */
+void game_column_treasure_offer(ColonizeGameState* game, const int* ids, int n, int x, int y) {
+  for (int k = 0; k < n; ++k) {
+    const ColonizeUnit* e = units_get_const(&game->units, ids[k]);
+    if (e && e->active && e->x == x && e->y == y) {
+      game_treasure_step_offer(game, e);
+    }
+  }
+}
+
 static bool game_try_unit_move_one(ColonizeGameState* game, int dest_x, int dest_y);
 
 /* Port-only escort column (units_column_step_check): the selected leader's
@@ -1138,6 +1151,7 @@ bool game_try_unit_move(ColonizeGameState* game, int dest_x, int dest_y) {
   if (column_n > 0 && lead && lead->active && lead->x == dest_x && lead->y == dest_y) {
     const ColonizeWorld after = game_world(game);
     units_column_follow_w(&after, column, column_n, dest_x, dest_y);
+    game_column_treasure_offer(game, column, column_n, dest_x, dest_y);
   }
   return moved;
 }
