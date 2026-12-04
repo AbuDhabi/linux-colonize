@@ -2624,6 +2624,33 @@ static int case_153e_sieges_takes_passengers(void) {
 }
 
 /*
+ * DB-117: @SIEGESUSA lists "withdraw" first and "shall stay" second, yet DOS
+ * tests local_a == 2 for both texts (raw 97850). Against an independent
+ * target the port withdraws on choice 1 and keeps the units on choice 2.
+ */
+static int case_153e_siegesusa_stay_keeps_units(void) {
+  static WithdrawFx fx;
+  int rc = 0;
+  for (int choice = 1; choice <= 2 && rc == 0; ++choice) {
+    if (!withdraw_fx_init(&fx, 1)) {
+      return fail("siegesusa: alloc map");
+    }
+    fx.col1.nation[1].nation_flags |= 0x04u;
+    const int uid = withdraw_fx_spawn(&fx, 1, 6, 4, 0, 0); /* armed, beside the colony */
+    ai_diplo_153e_test_sieges(&fx.ctx, 0, 1, choice);
+    const ColonizeUnit* u = units_get_const(&fx.units, uid);
+    const bool went = !u || u->x >= 200;
+    if (went != (choice == 1)) {
+      rc = fail(choice == 1 ? "siegesusa: choice 1 (withdraw) moves the unit"
+                            : "siegesusa: choice 2 (stay) keeps the unit");
+    }
+    ai_diplo_talk_reset();
+    fx_map_free(&fx.map);
+  }
+  return rc;
+}
+
+/*
  * FUN_5bfb_153e @SIEGES paid relinks the human record itself onto the dock
  * (FUN_281f_0880), so a damaged gun's +0x3148 bit7 stays: the dock row the
  * port builds from it must keep the damage, not hand back a repaired gun.
@@ -3177,6 +3204,7 @@ static const TestCase k_cases[] = {
     {"case_153e_esc_falls_through_1636", case_153e_esc_falls_through_1636},
     {"case_153e_sieges_takes_passengers", case_153e_sieges_takes_passengers},
     {"case_153e_sieges_keeps_damage", case_153e_sieges_keeps_damage},
+    {"case_153e_siegesusa_stay_keeps_units", case_153e_siegesusa_stay_keeps_units},
     {"case_relation_writes_preserve_player_bytes", case_relation_writes_preserve_player_bytes},
     {"case_153e_talk_tokens_474", case_153e_talk_tokens_474},
     {"case_153e_piracy_recall_keeps_royal_gift", case_153e_piracy_recall_keeps_royal_gift},

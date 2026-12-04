@@ -2166,7 +2166,9 @@ static void ai_talk_resume(ColonizeTurnContext* ctx, int stage, int choice) {
       }
       break;
     case AI_TALK_ST_SIEGES:
-      if (choice == 2) {
+      /* raw :97850 tests local_a == 2 for both texts, but @SIEGESUSA lists
+       * "withdraw" first, so DOS withdrew on "shall stay" (DB-117). */
+      if (choice == (k->usa ? 1 : 2)) {
         k->score -= k->own_border * 100;
         if (k->score < 0) {
           k->score = 0;
@@ -3118,6 +3120,7 @@ COLONIZE_INTERNAL void ai_diplo_153e_test_sieges(
   s_talk.active = 1;
   s_talk.self = human;
   s_talk.target = target;
+  s_talk.usa = (ctx->col1->nation[target].nation_flags & 0x04u) != 0;
   s_talk.third = -1;
   s_talk.ally_pick = -1;
   s_talk.want_cargo = -1;

@@ -399,3 +399,15 @@ does. A free nation's @GREATLEADER2 (%STRING0 of @WORTHY, @WARMEEK, @WARMANLY:
 President") instead, in `ai_talk_great_line`; without the section, the stock row.
 Test: `unit_ai_diplo` `case_153e_usa_franklin_asks_worthy`.
 **Status:** done (user 2026-12-02).
+
+### DB-117 — "Our forces shall stay" withdraws them from a free nation's colonies
+**DOS:** `FUN_5bfb_153e` raw 97850 withdraws the human's armed units next to the
+target's colonies on `local_a == 2` for both @SIEGES and @SIEGESUSA. @SIEGES lists
+"shall stay" first and "withdraw" second, but @SIEGESUSA (a target that won its
+own independence, `local_9c`) lists them the other way round, so picking "shall
+stay" sends the units to Europe and "withdraw" keeps them.
+
+**Port:** the `AI_TALK_ST_SIEGES` arm of `ai_talk_resume` (`src/core/ai_diplo.c`)
+withdraws on choice 1 when the target is free, choice 2 otherwise, so the answer
+does what its text says. Test: `unit_ai_diplo` `case_153e_siegesusa_stay_keeps_units`.
+**Status:** done (user 2026-12-04).
