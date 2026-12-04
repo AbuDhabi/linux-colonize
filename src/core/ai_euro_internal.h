@@ -835,6 +835,8 @@ bool ai_euro_improved_war_enemy_near(
 int ai_euro_improved_army_count(const ColonizeTurnContext* ctx, int nation);
 int ai_euro_improved_army_target(const ColonizeTurnContext* ctx, int nation);
 /* #1967: 0..100, how much of the full army continent `cont` calls for. */
+bool ai_euro_improved_has_intel(const ColonizeTurnContext* ctx, int nation);
+bool ai_euro_improved_sees_unit(const ColonizeTurnContext* ctx, int nation, const ColonizeUnit* u);
 int ai_euro_improved_threat_pct(const ColonizeTurnContext* ctx, int nation, int cont);
 bool ai_euro_improved_army_short(const ColonizeTurnContext* ctx, int nation);
 /* #1932: an improved nation buys Artillery in Europe while it owns fewer

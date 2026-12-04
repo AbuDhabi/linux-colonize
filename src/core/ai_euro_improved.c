@@ -27,6 +27,7 @@
 #include "core/colony_production.h"
 #include "core/colony_yield.h"
 #include "core/europe.h"
+#include "core/founding_fathers.h"
 #include "core/map.h"
 #include "core/mods.h"
 #include "core/pioneer_plan.h"
@@ -820,13 +821,33 @@ int ai_euro_improved_army_count(const ColonizeTurnContext* ctx, int nation) {
   return n;
 }
 
+/* #1981: Jan de Witt's Foreign Affairs detail (or the Complete Map) gives an
+ * improved nation the true strength of its rivals; without him it knows only
+ * the rival units it watches this turn and the colonies it has seen. */
+bool ai_euro_improved_has_intel(const ColonizeTurnContext* ctx, int nation) {
+  return ctx && ctx->col1_ok && ctx->col1 &&
+         (ctx->col1->head.show_entire_map != 0 || founding_fathers_nation_has(ctx->col1, nation, FF_JAN_DE_WITT));
+}
+
+/* #1981: rival unit `u` is known to `nation`: de Witt's intel, or `u` stands
+ * next to one of its units or colonies (map_nation_watches_tile). */
+bool ai_euro_improved_sees_unit(const ColonizeTurnContext* ctx, int nation, const ColonizeUnit* u) {
+  return ai_euro_improved_has_intel(ctx, nation) ||
+         (ctx->map && units_is_on_map(u) && map_nation_watches_tile(ctx->map, u->x, u->y, nation));
+}
+
 /* How much of the full army an improved nation needs on continent `cont`,
  * 0..100. Full (100) at war with a European power that has a colony or armed
  * unit there, and for Spain where villages stand (its conquest army).
  * Otherwise rival strength there — armed land units (a human's count 1.5x,
  * as in DOS's 5952 threat scan) plus one per rival colony, which can arm its
  * colonists — against the full army the nation's own colonists there call
- * for. ponytail: a colony counts as one latent unit, whatever its size. */
+ * for. ponytail: a colony counts as one latent unit, whatever its size.
+ * #1981: with de Witt (ai_euro_improved_has_intel) the count is the true one.
+ * Without him it sees only colonies it knows (colonies_known_to) and armed
+ * units it watches this turn, and guesses each rival fields at least
+ * (4 + difficulty) per ten colonists it last saw in those colonies, the army
+ * an improved nation keeps itself. */
 int ai_euro_improved_threat_pct(const ColonizeTurnContext* ctx, int nation, int cont) {
   if (!ctx || !ctx->map || !ctx->colonies || !ctx->col1_ok || !ctx->col1 || nation < 0 || nation > 3) {
     return 100;
@@ -844,7 +865,11 @@ int ai_euro_improved_threat_pct(const ColonizeTurnContext* ctx, int nation, int 
   for (int n = 0; n < 4; ++n) {
     war[n] = n != nation && ai_diplo_at_war(col1, nation, n);
   }
+  const bool intel = ai_euro_improved_has_intel(ctx, nation);
+  const int per10 = 4 + (int)col1->head.difficulty;
   int rival2 = 0; /* rival strength, doubled */
+  int seen2[4] = {0, 0, 0, 0}; /* armed units known, doubled */
+  int guess2[4] = {0, 0, 0, 0}; /* armed units guessed without de Witt, doubled */
   int own_pop = 0;
   for (int i = 0; i < COLONIZE_COLONIES_MAX; ++i) {
     const ColonizeColony* c = &ctx->colonies->colonies[i];
@@ -853,10 +878,15 @@ int ai_euro_improved_threat_pct(const ColonizeTurnContext* ctx, int nation, int 
     }
     if (c->nation_id == nation) {
       own_pop += (int)c->population;
+    } else if (!intel && !colonies_known_to(c, nation, false)) {
+      continue;
     } else if (war[c->nation_id]) {
       return 100;
     } else {
       rival2 += 2;
+      if (!intel) {
+        guess2[c->nation_id] += (int)c->pop_on_map[nation] * per10 * (c->nation_id == ctx->human_nation ? 3 : 2) / 10;
+      }
     }
   }
   for (int i = 0; ctx->units && i < units_slot_end(ctx->units); ++i) {
@@ -866,15 +896,19 @@ int ai_euro_improved_threat_pct(const ColonizeTurnContext* ctx, int nation, int 
       continue;
     }
     const int dtype = ai_euro_20e6_dos_type(ctx->units, u);
-    if (ai_euro_20e6_type_combat(dtype) <= 1 || (dtype >= 0x0d && dtype <= 0x12)) {
+    if (ai_euro_20e6_type_combat(dtype) <= 1 || (dtype >= 0x0d && dtype <= 0x12) ||
+        !ai_euro_improved_sees_unit(ctx, nation, u)) {
       continue;
     }
     if (war[u->nation_id]) {
       return 100;
     }
-    rival2 += u->nation_id == ctx->human_nation ? 3 : 2;
+    seen2[u->nation_id] += u->nation_id == ctx->human_nation ? 3 : 2;
   }
-  const int full2 = own_pop * (4 + (int)col1->head.difficulty) / 5; /* full army, doubled */
+  for (int n = 0; n < 4; ++n) {
+    rival2 += seen2[n] > guess2[n] ? seen2[n] : guess2[n];
+  }
+  const int full2 = own_pop * per10 / 5; /* full army, doubled */
   if (full2 <= 0 || rival2 >= full2) {
     return rival2 > 0 || full2 <= 0 ? 100 : 0;
   }

@@ -684,8 +684,9 @@ static int ff_pick_strongest_category(const ColonizeCol1Save* col1, int nation) 
  * to it, where DOS keeps the roll of the category with the most Fathers left
  * (FUN_4345_015a) whatever he does: 26 of 48 all-AI nations had Henry Hudson
  * first with no Fur Trapper to double, and only 4-6 ever got Stuyvesant.
- * de Witt does nothing for a computer nation (FUN_5f7a_020e is human-only;
- * Bolivar's +20 SoL is too, but the mod extends it). Fugger, Hudson,
+ * de Witt's foreign-colony trade is human-only (FUN_5f7a_020e), but the mod
+ * gives an improved nation his intel on rival armies (#1981, 40); Bolivar's
+ * +20 SoL is human-only too, and the mod extends it. Fugger, Hudson,
  * de Brebeuf and Las Casas count a live boycott, Fur Trappers, own missions
  * or Converts. Cortes and Sepulveda rise for Spain, whose native-combat and
  * convert bonuses (units_combat.c, nation 2) they stack on, and Cortes for
@@ -699,7 +700,7 @@ static int ff_pick_strongest_category(const ColonizeCol1Save* col1, int nation) 
 int founding_fathers_improved_pick(const ColonizeTurnContext* ctx, int nation, const int slate[5]) {
   static const int base[COLONIZE_COL1_FF_COUNT] = {
     [FF_ADAM_SMITH] = 65, [FF_JAKOB_FUGGER] = 0, [FF_PETER_MINUIT] = 45,
-    [FF_PETER_STUYVESANT] = 80, [FF_JAN_DE_WITT] = 0, [FF_FERDINAND_MAGELLAN] = 60,
+    [FF_PETER_STUYVESANT] = 80, [FF_JAN_DE_WITT] = 40, [FF_FERDINAND_MAGELLAN] = 60,
     [FF_FRANCISCO_CORONADO] = 15, [FF_HERNANDO_DE_SOTO] = 65, [FF_HENRY_HUDSON] = 30,
     [FF_SIEUR_DE_LA_SALLE] = 50, [FF_HERNAN_CORTES] = 20, [FF_GEORGE_WASHINGTON] = 50,
     [FF_PAUL_REVERE] = 40, [FF_FRANCIS_DRAKE] = 20, [FF_JOHN_PAUL_JONES] = 70,

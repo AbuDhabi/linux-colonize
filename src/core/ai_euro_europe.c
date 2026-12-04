@@ -284,17 +284,30 @@ static Ai5d04PlanningFlags ai_euro_5d04_compute_flags(
   const int focus_ok = focus_nation >= 0 && focus_nation < 4;
   /* MOD_AI_IMPROVEMENTS (#1866): DOS weighs only the human's Frigates and
    * Privateers, so all-AI games never buy warships; an improved nation
-   * weighs every other Euro's. */
+   * weighs every other Euro's. #1981: all of them with de Witt's intel,
+   * else only those it watches this turn. */
   const bool any_rival = ai_euro_improved(ctx, nation_id);
   int rival_frigates = focus_ok ? stuff->unit_type_counts[focus_nation][17] : 0;
   int rival_privateers = focus_ok ? stuff->unit_type_counts[focus_nation][16] : 0;
-  if (any_rival) {
+  if (any_rival && ai_euro_improved_has_intel(ctx, nation_id)) {
     rival_frigates = rival_privateers = 0;
     for (int n = 0; n < 4; ++n) {
       if (n != nation_id) {
         rival_frigates += stuff->unit_type_counts[n][17];
         rival_privateers += stuff->unit_type_counts[n][16];
       }
+    }
+  } else if (any_rival) {
+    rival_frigates = rival_privateers = 0;
+    for (int i = 0; ctx->units && i < units_slot_end(ctx->units); ++i) {
+      const ColonizeUnit* u = &ctx->units->units[i];
+      if (!u->active || u->nation_id < 0 || u->nation_id > 3 || u->nation_id == nation_id ||
+          !ai_euro_improved_sees_unit(ctx, nation_id, u)) {
+        continue;
+      }
+      const ColonizeUnitKind k = ai_euro_unit_kind(ctx->units, u);
+      rival_frigates += k == UNITS_KIND_FRIGATE;
+      rival_privateers += k == UNITS_KIND_PRIVATEER;
     }
   }
 
@@ -598,10 +611,17 @@ static int ai_euro_5d04_ship_buy_ladder(
    * Privateers, to raid richer rivals at peace. ponytail: flat count and
    * gold gate, not tuned. */
   const int warship = ai_euro_improved(ctx, nation_id) ? ai_euro_improved_warship_row(ctx, nation_id) : 0;
-  /* A Frigate buyer facing a rival's Privateer pays only its price. */
+  /* A Frigate buyer facing a rival's Privateer pays only its price. #1981:
+   * a Privateer it watches, or any with de Witt's intel. */
   bool warship_threatened = false;
-  for (int n = 0; n < 4 && warship == 5; ++n) {
+  for (int n = 0; n < 4 && warship == 5 && ai_euro_improved_has_intel(ctx, nation_id); ++n) {
     warship_threatened |= n != nation_id && stuff->unit_type_counts[n][UNITS_KIND_PRIVATEER] != 0;
+  }
+  for (int i = 0; warship == 5 && !warship_threatened && ctx->units && i < units_slot_end(ctx->units); ++i) {
+    const ColonizeUnit* u = &ctx->units->units[i];
+    warship_threatened = u->active && u->nation_id >= 0 && u->nation_id < 4 && u->nation_id != nation_id &&
+                         ai_euro_unit_kind(ctx->units, u) == UNITS_KIND_PRIVATEER &&
+                         ai_euro_improved_sees_unit(ctx, nation_id, u);
   }
   if (!woi && warship != 0 &&
       stuff->unit_type_counts[nation_id][warship == 4 ? UNITS_KIND_PRIVATEER : UNITS_KIND_FRIGATE] <

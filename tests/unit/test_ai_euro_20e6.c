@@ -10,6 +10,7 @@
 #include "core/ai_diplo.h"
 #include "core/ai_euro.h"
 #include "core/ai_euro_internal.h"
+#include "core/founding_fathers.h"
 #include "core/ai_goals.h"
 #include "core/ai_internal.h"
 #include "core/ai_popup.h"
@@ -3593,7 +3594,8 @@ static int unit_europe_departure_runs_during_planning(void) {
  * Frigate when no nation has more colonists (at just its price once a rival
  * owns a Privateer), else a Privateer. Returns the ships of `kind` bought by
  * nation 1 holding `held` of it, or -1. */
-static int improved_warships_bought(int kind, int held, long gold, bool rival_bigger, bool rival_privateer) {
+static int improved_warships_bought(int kind, int held, long gold, bool rival_bigger, bool rival_privateer,
+                                    bool de_witt) {
   Fixture f;
   if (fixture_init(&f, 1) != 0) {
     return -1;
@@ -3615,6 +3617,9 @@ static int improved_warships_bought(int kind, int held, long gold, bool rival_bi
   f.col1.stuff.ship_cargo_totals[1] = 100; /* past the hold cap: no DOS arm */
   f.col1.stuff.unit_type_counts[1][kind] = (uint8_t)held;
   f.col1.stuff.unit_type_counts[2][UNITS_KIND_PRIVATEER] = rival_privateer ? 1 : 0;
+  if (de_witt) { /* #1981: the census Privateer is known only through de Witt */
+    f.col1.nation[1].founding_fathers[FF_JAN_DE_WITT / 8] |= (uint8_t)(1u << (FF_JAN_DE_WITT % 8));
+  }
   ai_euro_nation_planning(&f.ctx, 1);
   int n = 0;
   for (int i = 0; i < units_slot_end(&f.units); ++i) {
@@ -3628,22 +3633,25 @@ static int improved_warships_bought(int kind, int held, long gold, bool rival_bi
 }
 
 static int unit_improved_buys_warship_by_strength(void) {
-  if (improved_warships_bought(UNITS_KIND_PRIVATEER, 0, 4000, true, false) != 1) {
+  if (improved_warships_bought(UNITS_KIND_PRIVATEER, 0, 4000, true, false, true) != 1) {
     return fail("weaker nation, 4000 gold: want a Privateer");
   }
-  if (improved_warships_bought(UNITS_KIND_PRIVATEER, 0, 3000, true, false) != 0) {
+  if (improved_warships_bought(UNITS_KIND_PRIVATEER, 0, 3000, true, false, true) != 0) {
     return fail("under twice the price: no Privateer");
   }
-  if (improved_warships_bought(UNITS_KIND_PRIVATEER, AI_EURO_WARSHIPS, 10000, true, false) != 0) {
+  if (improved_warships_bought(UNITS_KIND_PRIVATEER, AI_EURO_WARSHIPS, 10000, true, false, true) != 0) {
     return fail("Privateers at the cap: no more");
   }
-  if (improved_warships_bought(UNITS_KIND_PRIVATEER, 0, 10000, false, false) != 0 ||
-      improved_warships_bought(UNITS_KIND_FRIGATE, 0, 10000, false, false) != 1) {
+  if (improved_warships_bought(UNITS_KIND_PRIVATEER, 0, 10000, false, false, true) != 0 ||
+      improved_warships_bought(UNITS_KIND_FRIGATE, 0, 10000, false, false, true) != 1) {
     return fail("strongest nation: want a Frigate, no Privateer");
   }
-  if (improved_warships_bought(UNITS_KIND_FRIGATE, 0, 6000, false, false) != 0 ||
-      improved_warships_bought(UNITS_KIND_FRIGATE, 0, 6000, false, true) != 1) {
+  if (improved_warships_bought(UNITS_KIND_FRIGATE, 0, 6000, false, false, true) != 0 ||
+      improved_warships_bought(UNITS_KIND_FRIGATE, 0, 6000, false, true, true) != 1) {
     return fail("strongest nation, 6000 gold: a Frigate only once a rival owns a Privateer");
+  }
+  if (improved_warships_bought(UNITS_KIND_FRIGATE, 0, 6000, false, true, false) != 0) {
+    return fail("#1981: a rival Privateer it neither watches nor knows of through de Witt");
   }
   return 0;
 }
@@ -4570,8 +4578,8 @@ static int unit_improved_war_redeploy(void) {
  * a colony with no rival there, the full (4 + difficulty) per ten colonists
  * at war with a power whose colony stands there. */
 static int unit_improved_army_target_by_threat(void) {
-  int target[3] = {0, 0, 0};
-  for (int k = 0; k < 3; ++k) {
+  int target[5] = {0, 0, 0, 0, 0};
+  for (int k = 0; k < 5; ++k) {
     Fixture f;
     if (fixture_init(&f, 1) != 0) return 1;
     f.col1.head.difficulty = 4;
@@ -4581,9 +4589,13 @@ static int unit_improved_army_target_by_threat(void) {
     f.colonies.colonies[1].population = 10;
     if (k > 0) {
       treasure_add_colony(&f, 2, 0, 9, 8);
+      f.colonies.colonies[2].pop_on_map[1] = k < 3 ? 1 : 0; /* #1981: seen, or not */
     }
     if (k > 1) {
       ai_diplo_declare_war(&f.col1, 1, 0);
+    }
+    if (k == 4) {
+      f.col1.nation[1].founding_fathers[FF_JAN_DE_WITT / 8] |= (uint8_t)(1u << (FF_JAN_DE_WITT % 8));
     }
     for (int i = 0; i < units_slot_end(&f.units); ++i) {
       f.units.units[i].active = false; /* only colonies count here */
@@ -4594,6 +4606,8 @@ static int unit_improved_army_target_by_threat(void) {
   if (target[0] != 2) return fail("no rival: one defender a colony");
   if (target[1] != 2) return fail("one peaceful rival colony: still one a colony");
   if (target[2] != 16) return fail("at war with a power on the continent: the full army");
+  if (target[3] != 2) return fail("#1981: an enemy colony never seen does not count");
+  if (target[4] != 16) return fail("#1981: de Witt shows the enemy colony");
   return 0;
 }
 
