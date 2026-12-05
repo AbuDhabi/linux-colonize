@@ -1,0 +1,418 @@
+;
+;       OpenCol colony names appended after each nation's COLONY.TXT list
+;       (port-only, always on; docs/settings.md "mods"). Without them a
+;       nation that used up its stock names repeats the first one forever.
+;       Historical places in the Americas, as the colonizing nation named
+;       them, in descending order of importance. Max 23 chars.
+;
+@ENGLISH
+Salem
+Jamaica
+Bermuda
+Port Royal
+Bridgetown
+St. Kitts
+Nevis
+Montserrat
+Nassau
+Pittsburgh
+Cambridge
+Charlestown
+New London
+Saybrook
+Windsor
+Wethersfield
+Dover
+Exeter
+York
+Falmouth
+Pemaquid
+Germantown
+Chester
+Lancaster
+Frederick
+Alexandria
+Fredericksburg
+Petersburg
+Hampton
+Henricus
+Elizabeth City
+St. Mary's City
+New Bern
+Edenton
+Beaufort
+Georgetown
+Augusta
+Frederica
+Spanish Town
+Montego Bay
+Belize
+St. George's
+Basseterre
+Anguilla
+Barbuda
+Hamilton
+Placentia
+Ferryland
+Cupids
+Harbour Grace
+Annapolis Royal
+Lunenburg
+Fort Albany
+York Factory
+Moose Factory
+Fort Churchill
+Oswego
+Schenectady
+Ticonderoga
+Crown Point
+Fort William Henry
+Fort Stanwix
+Saratoga
+Trenton
+Princeton
+Perth Amboy
+Burlington
+Newark
+New Brunswick
+Middletown
+Stamford
+Greenwich
+Fairfield
+Norwalk
+Guilford
+Milford
+Northampton
+Deerfield
+Worcester
+Marlborough
+Sudbury
+Lynn
+Watertown
+Dorchester
+Roxbury
+Ipswich
+Gloucester
+Marblehead
+Kittery
+Duxbury
+Barnstable
+Nantucket
+Martha's Vineyard
+Bennington
+Hagerstown
+Winchester
+Staunton
+Salisbury
+Ebenezer
+Brunswick
+@STOP
+
+@FRENCH
+Louisbourg
+Cap Francais
+Michilimackinac
+Kaskaskia
+Cahokia
+Vincennes
+Fort de Chartres
+Natchitoches
+Grand Pre
+Plaisance
+Fort Carillon
+Fort Beausejour
+Pointe-a-Pitre
+Basse-Terre
+Leogane
+Petit-Goave
+Port-de-Paix
+Les Cayes
+Jacmel
+St. Marc
+Tortuga
+Charlesfort
+Fort Coligny
+Ste. Genevieve
+La Baye
+Lachine
+Beauport
+Charlesbourg
+Sorel
+Chambly
+Boucherville
+Fort St. Frederic
+Fort Rouille
+Fort Presque Isle
+Fort Le Boeuf
+Fort Machault
+Fort la Presentation
+Fort Levis
+Fort St. Jean
+Fort Ouiatenon
+Fort La Reine
+Fort Rouge
+Fort St. Charles
+Fort Dauphin
+Fort Bourbon
+Fort Paskoya
+Kaministiquia
+Michipicoten
+Nipigon
+Temiscamingue
+Port La Joye
+Ile St. Jean
+Port Toulouse
+Canso
+Beaubassin
+Chedabouctou
+Fort Gaspereau
+Miramichi
+Gaspe
+Perce
+Rimouski
+Kamouraska
+Baie St. Paul
+Ile d'Orleans
+Lorette
+Ste. Anne de Beaupre
+Marie-Galante
+Les Saintes
+La Desirade
+Le Carbet
+Fort Royal
+Ste. Lucie
+Dominique
+Gonaives
+Jeremie
+Ile a Vache
+Kourou
+Sinnamary
+Remire
+Mana
+Arkansas Post
+Pointe Coupee
+Opelousas
+Attakapas
+Les Allemands
+Prairie du Rocher
+St. Philippe
+Peoria
+Prairie du Chien
+Fort Beauharnois
+Fort St. Louis
+Bayou St. Jean
+Longueuil
+Laprairie
+Varennes
+Repentigny
+Berthier
+Batiscan
+Champlain
+Fort Senneville
+@STOP
+
+@SPANISH
+Mexico
+Puebla
+Quito
+Cuzco
+Portobelo
+Nombre de Dios
+Callao
+Arequipa
+Trujillo
+Campeche
+Merida
+Oaxaca
+Zacatecas
+Guanajuato
+Queretaro
+San Luis Potosi
+Valladolid
+Santiago de Cuba
+Guayaquil
+Popayan
+La Paz
+Cordoba
+Tucuman
+Montevideo
+Maracaibo
+Cumana
+Coro
+Pensacola
+San Antonio
+Monterey
+Albuquerque
+Tegucigalpa
+Comayagua
+Leon
+Granada
+Cartago
+San Jose
+Tunja
+Cali
+Medellin
+Pasto
+Cuenca
+Loja
+Huamanga
+Huancavelica
+Cajamarca
+Piura
+Cochabamba
+Oruro
+Santa Cruz
+Salta
+Mendoza
+La Serena
+Valdivia
+Corrientes
+Durango
+Monterrey
+Saltillo
+Chihuahua
+Culiacan
+Tampico
+Panuco
+Jalapa
+Cholula
+Tlaxcala
+Taxco
+Cuernavaca
+Baracoa
+Bayamo
+Puerto Principe
+Matanzas
+San German
+Ponce
+Arecibo
+La Vega
+Puerto Plata
+Azua
+Santiago de Caballeros
+Santa Elena
+San Mateo
+Los Adaes
+Nacogdoches
+Taos
+Tucson
+San Gabriel
+Santa Barbara
+San Buenaventura
+Santa Maria del Darien
+Nueva Cadiz
+Margarita
+Barquisimeto
+Valencia
+Barinas
+Angostura
+Santo Tomas
+Alamos
+Parral
+Mompox
+Antioquia
+Chuquisaca
+@STOP
+
+@DUTCH
+Mauritsstad
+Olinda
+Beverwijck
+Breuckelen
+Nieuw Haarlem
+Wiltwijck
+Nieuw Amstel
+Swaanendael
+Fort Goede Hoop
+Itamaraca
+Frederikstad
+Fort Prins Willem
+Sao Luis
+Fort Zeelandia
+Kykoveral
+Stabroek
+Demerara
+Pomeroon
+Nieuw Middelburg
+Philipsburg
+Oranjestad
+Kralendijk
+Fort Amsterdam
+Lampsinsstad
+Nieuw Walcheren
+Tortola
+Midwout
+Amersfoort
+Nieuw Utrecht
+Boswijck
+Middelburgh
+Rustdorp
+Gravesande
+Bergen
+Communipaw
+Pavonia
+Ahasimus
+Schanechtade
+Esopus
+Rondout
+Kievitshoek
+Fort Beversreede
+Hoerenkil
+Oyster Bay
+Noten Eylandt
+Staaten Eylandt
+Oude Dorp
+Vriessendael
+Achter Kol
+Fort Oranje
+Fort Ceulen
+Fort Maurits
+Fort Schoonenborch
+Porto Calvo
+Sergipe
+Penedo
+Rio Grande
+Ceara
+Maranhao
+Cabo Sint Augustijn
+Torarica
+Jodensavanne
+Fort Nieuw Amsterdam
+Fort Lampsins
+Klein Curacao
+Virgin Gorda
+Anegada
+Castro
+Valdivia
+Claverack
+Kinderhook
+Catskill
+Coxsackie
+Hurley
+Marbletown
+Fishkill
+Tarrytown
+Yonkers
+Spuyten Duyvil
+Broncksland
+Greenen Bosch
+Watervliet
+Cohoes
+Coeymans
+Poughkeepsie
+Rhinebeck
+Saugerties
+Hackensack
+Paramus
+Acquackanonk
+Totowa
+Constable Hook
+Wallabout
+Gowanus
+Bushwijck
+Vlackebos
+Conyne Eylandt
+Vredeland
+Haverstraw
+Bethlehem
+@STOP

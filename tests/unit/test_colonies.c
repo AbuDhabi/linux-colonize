@@ -1236,6 +1236,18 @@ static int case_colonies_core(void) {
 
   CHECK(colonies_load_names(&pool, "COLONIZE/COLONY.TXT"), "load COLONY.TXT names");
   CHECK(pool.name_count[0] > 0, "at least one English colony name loaded");
+  {
+    /* data/mods/COLONY.TXT appends 100 port names per nation after the stock list. */
+    ColonizeColonyPool ext;
+    colonies_init(&ext);
+    assets_set_mod_data_dir("./data/mods");
+    CHECK(colonies_load_names(&ext, "COLONIZE/COLONY.TXT"), "load COLONY.TXT + mod names");
+    assets_set_mod_data_dir("");
+    for (int n = 0; n < 4; ++n) {
+      CHECK(ext.name_count[n] == pool.name_count[n] + 100, "100 mod names per nation");
+    }
+    CHECK(strcmp(ext.names[0][pool.name_count[0]], "Salem") == 0, "English mod list follows stock");
+  }
 
   ColonizeMsgCatalog names;
   assets_msg_init(&names);

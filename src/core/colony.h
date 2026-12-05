@@ -26,7 +26,7 @@ typedef struct AiPopupState AiPopupState;
  * per-nation colony counts are bytes. */
 #define COLONIZE_COLONIES_MAX 200
 #define COLONIZE_COLONY_NAME_MAX 28
-#define COLONIZE_COLONY_NAMES_MAX 80
+#define COLONIZE_COLONY_NAMES_MAX 200 /* stock COLONY.TXT + data/mods/COLONY.TXT */
 #define COLONIZE_BUILDING_TYPES_MAX 48
 #define COLONIZE_COLONY_POP_MAX 32
 /* work-plot ring sizing derivation (see docs/colony.md#colonize_colony_field_tiles) */

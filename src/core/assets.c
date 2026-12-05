@@ -478,10 +478,11 @@ void assets_set_mod_data_dir(const char* dir) {
   snprintf(s_mod_data_dir, sizeof(s_mod_data_dir), "%s", dir ? dir : "");
 }
 
+bool assets_mod_data_path(const char* base, char* out, size_t out_size) {
+  return s_mod_data_dir[0] && dos_compat_normalize_asset_path(s_mod_data_dir, base, out, out_size);
+}
+
 static void msg_apply_mod_data(ColonizeMsgCatalog* catalog, const char* path) {
-  if (!s_mod_data_dir[0]) {
-    return;
-  }
   const char* base = path;
   for (const char* p = path; *p; ++p) {
     if (*p == '/' || *p == '\\') {
@@ -489,8 +490,8 @@ static void msg_apply_mod_data(ColonizeMsgCatalog* catalog, const char* path) {
     }
   }
   char ov_path[1200];
-  if (!dos_compat_normalize_asset_path(s_mod_data_dir, base, ov_path, sizeof(ov_path))) {
-    return; /* no mod data for this catalog */
+  if (!assets_mod_data_path(base, ov_path, sizeof(ov_path))) {
+    return; /* mod data off, or none for this catalog */
   }
   ColonizeMsgCatalog ov;
   assets_msg_init(&ov);

@@ -73,6 +73,9 @@ bool assets_msg_load_file(ColonizeMsgCatalog* catalog, const char* path);
  * sections, appended rows; stock rows are never replaced). NULL/"" = off,
  * the default, so tests load stock catalogs untouched. */
 void assets_set_mod_data_dir(const char* dir);
+/* Path of mod data file `base` (e.g. "COLONY.TXT"); false when the mod data
+ * dir is off or holds no such file. */
+bool assets_mod_data_path(const char* base, char* out, size_t out_size);
 const ColonizeMsgSection* assets_msg_find(const ColonizeMsgCatalog* catalog, const char* section_name);
 
 /*

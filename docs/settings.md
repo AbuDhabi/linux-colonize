@@ -189,6 +189,9 @@ FONTINTR checklist row is 12 px, the button takes two rows, and with a prompt of
 up to two lines that is what fits the 200 px screen. `data/mods/*.TXT` is a text overlay that opencol loads from
 `<exe>/data/mods` or `./data/mods`: it may add whole sections or append the next
 row of a stock section, never replace a stock row (refused with a warning).
+`data/mods/COLONY.TXT` (always on, no checklist row) appends 100 names per nation
+after the stock COLONY.TXT list (`colonies_load_names`), so a nation does not fall
+back to repeating its first name after the stock list runs out.
 
 The Colonizopedia's Game Concept list gets one article per checklist page:
 `data/mods/PEDIA.TXT` appends keys 13-16 to `@MISCELLANEOUS` (line 0 is the count,

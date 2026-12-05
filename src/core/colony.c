@@ -14,6 +14,7 @@
 
 #include "core/ai_popup.h"
 #include "core/ai_euro.h"
+#include "core/assets.h"
 #include "core/col1_save.h"
 #include "core/dos_rng.h"
 #include "core/founding_fathers.h"
@@ -245,21 +246,8 @@ void colonies_init(ColonizeColonyPool* pool) {
   }
 }
 
-bool colonies_load_names(ColonizeColonyPool* pool, const char* colony_txt_path) {
-  if (!pool || !colony_txt_path) {
-    return false;
-  }
-  for (int n = 0; n < 4; ++n) {
-    pool->name_count[n] = 0;
-    pool->name_next[n] = 0;
-  }
-
-  FILE* f = fopen(colony_txt_path, "r");
-  if (!f) {
-    diag_warn("Cannot open %s for colony names", colony_txt_path);
-    return false;
-  }
-
+/* Append one COLONY.TXT-format file's names to each nation's list. */
+static void colonies_append_names(ColonizeColonyPool* pool, FILE* f) {
   char line[128];
   int section = -1; /* 0 English, 1 French, 2 Spanish, 3 Dutch */
   while (fgets(line, sizeof(line), f)) {
@@ -301,7 +289,34 @@ bool colonies_load_names(ColonizeColonyPool* pool, const char* colony_txt_path) 
     );
     pool->name_count[section]++;
   }
+}
+
+bool colonies_load_names(ColonizeColonyPool* pool, const char* colony_txt_path) {
+  if (!pool || !colony_txt_path) {
+    return false;
+  }
+  for (int n = 0; n < 4; ++n) {
+    pool->name_count[n] = 0;
+    pool->name_next[n] = 0;
+  }
+
+  FILE* f = fopen(colony_txt_path, "r");
+  if (!f) {
+    diag_warn("Cannot open %s for colony names", colony_txt_path);
+    return false;
+  }
+  colonies_append_names(pool, f);
   fclose(f);
+  /* Port-only (not DOS): data/mods/COLONY.TXT extends each nation's list, so
+   * a nation that used up the stock names does not repeat its first one. */
+  char mod_path[1200];
+  if (assets_mod_data_path("COLONY.TXT", mod_path, sizeof(mod_path))) {
+    FILE* mf = fopen(mod_path, "r");
+    if (mf) {
+      colonies_append_names(pool, mf);
+      fclose(mf);
+    }
+  }
   diag_info(
     "Loaded colony names EN=%d FR=%d SP=%d DU=%d from %s",
     pool->name_count[0],
