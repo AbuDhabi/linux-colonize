@@ -411,3 +411,16 @@ stay" sends the units to Europe and "withdraw" keeps them.
 withdraws on choice 1 when the target is free, choice 2 otherwise, so the answer
 does what its text says. Test: `unit_ai_diplo` `case_153e_siegesusa_stay_keeps_units`.
 **Status:** done (user 2026-12-04).
+
+### DB-118 — Natives demand all 0 goods from an empty Wagon Train
+**DOS:** the @INDIANWAGONS arm of `FUN_5bfb_022e` (raw 96933-96976) reads hold 0
+of the encounter tile's Wagon Train (`FUN_281f_0be6/0c68(local_42, 0)`) with no
+quantity test, so a Brave meeting an empty wagon demands "all 0 of the Food" as
+reparations and sets contact_state to 1 (port_bugs.md #807 confirmed the read).
+
+**Port:** `ai_contact_try_wagon_reparations` (`src/core/ai_contact_trade.c`)
+returns 0 for an empty hold 0, as if the tile had no wagon (`local_42 = -1`): the
+Brave takes the @INDIANCOMMENT limb instead. The colony-tile caller
+(`ai_contact_try_village_reparations`, no cargo worth taking) tests the hold too. Ungated.
+Test: `unit_ai` `run_wagon_demand_empty_wagon_db118`.
+**Status:** done (user 2026-12-06).

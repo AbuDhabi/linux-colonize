@@ -1119,7 +1119,8 @@ int ai_contact_try_village_reparations(ColonizeTurnContext* ctx, int nation_id) 
          * returns 0 as DOS does; the -1 "every European" mode (tests only)
          * keeps scanning the others. */
         ColonizeUnit* head = units_get(ctx->units, units_tile_head_id_at(ctx->units, c->x, c->y));
-        if (head && units_type_is_wagon(units_type(ctx->units, head->type_index))) {
+        if (head && units_type_is_wagon(units_type(ctx->units, head->type_index)) &&
+            head->hold_goods_amount[0] > 0) {
           if (ai_contact_try_wagon_reparations(ctx, nation_id, e, brave, head) > 0) {
             return 1; /* LAB_5bfb_1000: the visit resolved */
           }
@@ -1211,8 +1212,9 @@ int ai_contact_try_village_reparations(ColonizeTurnContext* ctx, int nation_id) 
       /*
        * DOS reads hold 0 only (FUN_281f_0be6/0c68 with slot 0) and does NOT
        * require it to be non-empty: `local_42` is just the encounter tile's
-       * unit when its type byte is 0x0c (raw 96690/96696), so a 0-qty demand
-       * is legal (port_bugs.md #807). The port's slot walk stays, but it is
+       * unit when its type byte is 0x0c (raw 96690/96696), so DOS demands
+       * 0 goods (port_bugs.md #807); the port refuses that (DB-118, in
+       * ai_contact_try_wagon_reparations). The port's slot walk stays, but it is
        * narrowed to the Brave's own encounter partner by the visitor test
        * below, which is DOS's `FUN_281f_07e0()` in all reachable states.
        */
@@ -1269,6 +1271,12 @@ int ai_contact_try_wagon_reparations(
   }
   ColonizeCol1Indian* ind = &ctx->col1->indian[nation_id - 4];
   const int hold = 0;
+  if (wag->hold_goods_amount[hold] <= 0) {
+    /* DOS bug (dos_bugs_ai.md DB-118): raw 96933 reads hold 0 with no quantity
+     * test, so an empty wagon gets "demand all 0 of the Food". The port
+     * treats it as no wagon partner (local_42 = -1): no demand. */
+    return 0;
+  }
   {
     const int tribe_index =
       ai_contact_visit_home_tribe(ctx, nation_id, brave ? brave->home_tribe_index : -1);

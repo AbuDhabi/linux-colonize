@@ -2311,6 +2311,33 @@ static int run_wagon_demand_no_mood_gate(void) {
   return (r == 1 && hold == 0) ? 0 : 1;
 }
 
+/*
+ * DB-118: DOS's wagon arm reads hold 0 with no quantity test (raw 96933) and
+ * demands "all 0 of the Food" from an empty wagon. The port makes no demand.
+ */
+static int run_wagon_demand_empty_wagon_db118(void) {
+  if (!test_names_txt()) {
+    return TR_SKIP;
+  }
+  Ai152eFixture f;
+  ColonizeUnit* brave = NULL;
+  ColonizeUnit* wag = NULL;
+  if (wagon_visit_fixture(&f, "wagon-empty-db118", 1, &brave, &wag) != 0) {
+    return 1;
+  }
+  wag->hold_goods_type[0] = 0;
+  wag->hold_goods_amount[0] = 0;
+  const int state0 = f.col1.indian[0].contact_state[1];
+  const int r = ai_contact_try_wagon_reparations(&f.ctx, 4, 1, brave, wag);
+  const int active = ai_contact_s_reparations[1].active;
+  const int state1 = f.col1.indian[0].contact_state[1];
+  ai_contact_reset();
+  ai_152e_fixture_free(&f);
+  fprintf(stderr, "wagon-empty-db118: returned %d active %d state %d->%d\n", r, active, state0,
+          state1);
+  return (r == 0 && active == 0 && state1 == state0) ? 0 : 1;
+}
+
 /* Answer the waiting @INDIANCITY as the game does: close it, apply the row. */
 static void answer_city_demand(Ai152eFixture* f, AiPopupState* pop, int choice_id) {
   ai_popup_clear(pop);
@@ -3776,6 +3803,7 @@ static const TestCase k_cases[] = {
     {"run_zero_qty_demand_presented", run_zero_qty_demand_presented},
     {"run_conceded_beg_gifts_above_0x31", run_conceded_beg_gifts_above_0x31},
     {"run_wagon_demand_no_mood_gate", run_wagon_demand_no_mood_gate},
+    {"run_wagon_demand_empty_wagon_db118", run_wagon_demand_empty_wagon_db118},
     {"run_conceded_beg_gifts_begged_colony", run_conceded_beg_gifts_begged_colony},
     {"run_step_visit_serves_encounter_colony", run_step_visit_serves_encounter_colony},
     {"run_pinned_colony_skips_open_field_wagon", run_pinned_colony_skips_open_field_wagon},
