@@ -3,6 +3,54 @@
 Player-facing changes. Bracketed numbers are [docs/port_bugs.md](docs/port_bugs.md) row ids (closed
 rows live in [docs/archive/bugs_closed.md](docs/archive/bugs_closed.md)).
 
+## 1.2.5 — 2026-12-07
+
+Covers `1.2` (2026-11-16) to 2026-12-07: 179 commits. Not exhaustive.
+
+### New
+
+- Mod: AI improvements, much extended. Improved AIs pay building upkeep
+  and stop cheating on inputs; they recruit and steer experts, teach,
+  preach, pioneer (roads, centre-tile plowing), build shops and
+  warehouses, arm and defend by threat, run privateers and frigate
+  escorts, haul with wagons and ships, use governors, and play Cortes,
+  Brewster, Franklin, de Witt, Fugger and boycotts like the player.
+- Mod: colony governors gain teaching, projects, Custom House, docks,
+  expert use, stable/stockade values and Industry/Balanced modes.
+- Mod: alternate map generator keeps off map edges, makes 1-tile islands,
+  better rain and rivers, no trees on tundra next to arctic.
+- Hard King: Tory uprisings also strike before the REF lands, up to
+  difficulty + 1 a turn.
+- Option: colony borders (dotted outline of each colony's work tiles, in
+  the nation's colour; per campaign).
+- Option: unlimited trade routes (past DOS's 12; extra routes saved in a
+  port extension chunk).
+- Escort columns: Ctrl+click units in the stack picker, then give a move
+  order; the group moves together at its slowest member's pace. Treasure
+  trains can be escorted.
+- 100 more colony names per nation.
+- Faster slides for groups, automated units and trade-route runners.
+- DOS-bug fix toggles: signed tax byte and Europe market pressure wrap
+  (fixed by default, DOS behaviour available).
+
+### Fixes
+
+- Free nations: Franklin's peace now asks the player; "our forces shall
+  stay" no longer withdraws them; leader title reads "the President".
+- Privateer allegiance and visibility.
+- Artillery repaired when withdrawn to Europe.
+- Units in a colony stay hidden after combat there.
+- Ships accept a Go To ending at landfall.
+- AI wagon no longer demands from an empty colony.
+- Load / retire / new game no longer leaks state into the next game.
+- Arsenal gets the Adam Smith factory input discount (DOS bug DB-113).
+- "Efficient government" popup no longer shows while the Tory penalty
+  still applies.
+- Governor no longer seats an expert in a dry building every turn.
+- Ships landing from Europe together share their riders as DOS; trade
+  route ships skip captured stops; succession keeps the heir's SoL
+  divisor; burial-mounds answer runs the rest of the move.
+
 ## 1.2 — 2026-11-16
 
 Covers `1.1.5` (2026-11-10) to 2026-11-16: 105 commits. Not exhaustive.
