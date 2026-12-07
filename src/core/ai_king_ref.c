@@ -429,7 +429,7 @@ int ai_king_0982_max_landing(const ColonizeTurnContext* ctx) {
  * fallback once the land pools are gone. Extracted verbatim from
  * ai_king_ref_wave.
  */
-static void ai_king_ref_tory_uprising(ColonizeTurnContext* ctx, int crown, int human) {
+static bool ai_king_ref_tory_uprising(ColonizeTurnContext* ctx, int crown, int human) {
   /*
    * port_bugs.md #255 — full FUN_43f7_06a6 Tory uprising (viceroy_unpacked.c
    * 73829-73932), replacing the old one-Regular-at-(hx,hy+1) stand-in
@@ -443,16 +443,18 @@ static void ai_king_ref_tory_uprising(ColonizeTurnContext* ctx, int crown, int h
    *     Regulars) spawn round-robin on free adjacent land tiles — odd
    *     picks roll Veteran profession, every 3rd rolls into a Dragoon;
    *   - @TORYUPRISING popup with the colony name.
+   * Returns false once no colony qualifies (or nothing could spawn), so the
+   * mods.hard_king loop stops; a failed roll returns true.
    */
   if (dos_rng_range(ctx->rng, 0, (int)ctx->col1->head.difficulty + 1) == 0) {
-    return;
+    return true;
   }
   /* raw 73865-73867 / 73887-73889: DS:0xb4 / 0xbe walk, N first
    * (port_bugs.md #1663; the old table started NW). */
   const int* dx8 = MAP_DIR8_DX;
   const int* dy8 = MAP_DIR8_DY;
   if (!ctx->colonies) {
-    return;
+    return false;
   }
   /* raw 73850-73855 walks the live colony array: population +0x1f and the
    * +0x1c latch live on the colony. The col1 mirror copies them only at the
@@ -502,7 +504,7 @@ static void ai_king_ref_tory_uprising(ColonizeTurnContext* ctx, int crown, int h
     }
   }
   if (best_ci < 0 || best_score <= 0) {
-    return;
+    return false;
   }
   ColonizeColony* c = &ctx->colonies->colonies[best_ci];
   c->colony_flags |= COLONIZE_COLONY_FLAG_REF_LANDING;
@@ -561,7 +563,7 @@ static void ai_king_ref_tory_uprising(ColonizeTurnContext* ctx, int crown, int h
   }
   if (spawned == 0) {
     c->colony_flags &= (uint8_t)~COLONIZE_COLONY_FLAG_REF_LANDING;
-    return;
+    return false;
   }
   if (ai_king_human_popups(ctx)) {
     PopupMsgTokens tok;
@@ -575,6 +577,21 @@ static void ai_king_ref_tory_uprising(ColonizeTurnContext* ctx, int crown, int h
     /* asm 0x3CD79 FUN_281f_0d9a(colony x, y) -> 1984_03b2: edge-scroll onto
      * the colony (port_bugs.md #1394). */
     ai_popup_set_last_camera(ctx->ai_popups, AI_POPUP_CAM_EDGE, c->x, c->y);
+  }
+  return true;
+}
+
+/*
+ * mods.hard_king: up to difficulty + 1 uprising attempts a turn (Discoverer
+ * 1 .. Viceroy 5), each with its own roll; the +0x1c latch keeps every pick
+ * on a different colony. Off = the single DOS attempt.
+ */
+static void ai_king_ref_tory_uprisings(ColonizeTurnContext* ctx, int crown, int human) {
+  const int tries = mods_on(MOD_HARD_KING) ? (int)ctx->col1->head.difficulty + 1 : 1;
+  for (int i = 0; i < tries; ++i) {
+    if (!ai_king_ref_tory_uprising(ctx, crown, human)) {
+      break;
+    }
   }
 }
 
@@ -1058,8 +1075,13 @@ void ai_king_ref_wave(ColonizeTurnContext* ctx) {
    * pools are gone the crown falls back to 06a6 Tory uprisings even if
    * force[2] is nonzero (was `total <= 0`, which counted the MoW pool).
    */
-  if ((int)force[0] + (force[1] > 0 ? 1 : 0) + (force[3] > 0 ? 1 : 0) == 0) {
-    ai_king_ref_tory_uprising(ctx, crown, human);
+  const bool land_pools_empty =
+    (int)force[0] + (force[1] > 0 ? 1 : 0) + (force[3] > 0 ? 1 : 0) == 0;
+  /* mods.hard_king: uprisings also run while the REF is still landing. */
+  if (land_pools_empty || mods_on(MOD_HARD_KING)) {
+    ai_king_ref_tory_uprisings(ctx, crown, human);
+  }
+  if (land_pools_empty) {
     return;
   }
 
